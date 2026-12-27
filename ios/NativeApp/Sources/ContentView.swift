@@ -72,6 +72,7 @@ struct ContentView: View {
                 case .tasks: TasksView()
                 case .notes: NotesView()
                 case .roadmap: WorkspaceRoadmapView()
+                case .importReview: LegacyWorkspaceReviewView()
                 }
             }
             .environmentObject(workspace)
