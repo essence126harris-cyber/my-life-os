@@ -1,0 +1,180 @@
+import Foundation
+import Supabase
+
+/// The cloud representation of the native Tasks and Notes workspace.
+/// Keep this envelope versioned so future sections can be added without
+/// discarding fields written by newer app versions.
+public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
+    public var schemaVersion: Int
+    public var tasks: [NativeTask]
+    public var notes: [NativeNote]
+
+    public init(schemaVersion: Int = 1, tasks: [NativeTask] = [], notes: [NativeNote] = []) {
+        self.schemaVersion = schemaVersion
+        self.tasks = tasks
+        self.notes = notes
+    }
+}
+
+public struct NativeWorkspaceRevision: Sendable, Equatable {
+    public let revision: Int
+    public let updatedAt: Date
+    public let snapshot: NativeWorkspaceSnapshot
+}
+
+public enum NativeWorkspaceRepositoryError: Error, Equatable {
+    case workspaceNotFound
+    case invalidWorkspacePayload
+    case unexpectedSaveResponse
+}
+
+/// Persistence boundary. The UI/store can remain offline-first and only
+/// synchronize after a valid Supabase session is available.
+public protocol NativeWorkspaceRepository: Sendable {
+    func fetch(userID: UUID) async throws -> NativeWorkspaceRevision
+    func save(_ snapshot: NativeWorkspaceSnapshot, userID: UUID, expectedRevision: Int) async throws -> NativeWorkspaceRevision
+}
+
+private enum NativeJSONValue: Codable, Sendable {
+    case object([String: NativeJSONValue])
+    case array([NativeJSONValue])
+    case string(String)
+    case integer(Int)
+    case number(Double)
+    case bool(Bool)
+    case null
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() { self = .null }
+        else if let value = try? container.decode(Bool.self) { self = .bool(value) }
+        else if let value = try? container.decode(Int.self) { self = .integer(value) }
+        else if let value = try? container.decode(Double.self) { self = .number(value) }
+        else if let value = try? container.decode(String.self) { self = .string(value) }
+        else if let value = try? container.decode([NativeJSONValue].self) { self = .array(value) }
+        else { self = .object(try container.decode([String: NativeJSONValue].self)) }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .object(let value): try container.encode(value)
+        case .array(let value): try container.encode(value)
+        case .string(let value): try container.encode(value)
+        case .integer(let value): try container.encode(value)
+        case .number(let value): try container.encode(value)
+        case .bool(let value): try container.encode(value)
+        case .null: try container.encodeNil()
+        }
+    }
+
+    static func object<Value: Encodable>(from value: Value) throws -> [String: NativeJSONValue] {
+        let data = try JSONEncoder().encode(value)
+        return try JSONDecoder().decode([String: NativeJSONValue].self, from: data)
+    }
+
+    func decode<Value: Decodable>(_ type: Value.Type) throws -> Value {
+        try JSONDecoder().decode(type, from: JSONEncoder().encode(self))
+    }
+}
+
+private struct WorkspaceRow: Decodable {
+    let data: [String: NativeJSONValue]
+    let revision: Int
+    let updatedAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case data
+        case revision
+        case updatedAt = "updated_at"
+    }
+}
+
+private struct SaveWorkspaceParameters: Encodable {
+    let pData: [String: NativeJSONValue]
+    let pExpectedRevision: Int
+
+    enum CodingKeys: String, CodingKey {
+        case pData = "p_data"
+        case pExpectedRevision = "p_expected_revision"
+    }
+}
+
+private struct SaveWorkspaceResult: Decodable {
+    let savedData: [String: NativeJSONValue]
+    let savedRevision: Int
+    let savedUpdatedAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case savedData = "saved_data"
+        case savedRevision = "saved_revision"
+        case savedUpdatedAt = "saved_updated_at"
+    }
+}
+
+/// Uses the signed-in Supabase session. The SQL RPC derives user ownership
+/// from auth.uid(); the client-supplied UUID is used only to scope reads.
+public final class SupabaseNativeWorkspaceRepository: NativeWorkspaceRepository, @unchecked Sendable {
+    private let client: SupabaseClient
+
+    public init(client: SupabaseClient) {
+        self.client = client
+    }
+
+    public func fetch(userID: UUID) async throws -> NativeWorkspaceRevision {
+        let row: WorkspaceRow = try await client
+            .from("workspaces")
+            .select("data,revision,updated_at")
+            .eq("user_id", value: userID.uuidString)
+            .single()
+            .execute()
+            .value
+
+        let snapshot = try decodeSnapshot(row.data)
+        return NativeWorkspaceRevision(revision: row.revision, updatedAt: row.updatedAt, snapshot: snapshot)
+    }
+
+    public func save(
+        _ snapshot: NativeWorkspaceSnapshot,
+        userID: UUID,
+        expectedRevision: Int
+    ) async throws -> NativeWorkspaceRevision {
+        let parameters = SaveWorkspaceParameters(
+            pData: try NativeJSONValue.object(from: snapshot),
+            pExpectedRevision: expectedRevision
+        )
+        let response: [SaveWorkspaceResult] = try await client
+            .rpc("save_workspace", params: parameters)
+            .execute()
+            .value
+
+        guard let saved = response.first else {
+            throw NativeWorkspaceRepositoryError.unexpectedSaveResponse
+        }
+        let savedSnapshot = try decodeSnapshot(saved.savedData)
+        return NativeWorkspaceRevision(
+            revision: saved.savedRevision,
+            updatedAt: saved.savedUpdatedAt,
+            snapshot: savedSnapshot
+        )
+    }
+
+    private func decodeSnapshot(_ data: [String: NativeJSONValue]) throws -> NativeWorkspaceSnapshot {
+        do {
+            return try NativeJSONValue.object(from: data).decode(NativeWorkspaceSnapshot.self)
+        } catch {
+            throw NativeWorkspaceRepositoryError.invalidWorkspacePayload
+        }
+    }
+}
+
+/// Creates the repository only when the native development app has the
+/// non-secret project URL and publishable key configured.
+public enum NativeWorkspaceRepositoryFactory {
+    public static func makeDevelopmentRepository() -> SupabaseNativeWorkspaceRepository? {
+        guard let url = NativeRuntimeConfiguration.supabaseURL,
+              let key = NativeRuntimeConfiguration.supabasePublishableKey else { return nil }
+        let client = SupabaseClient(supabaseURL: url, supabaseKey: key)
+        return SupabaseNativeWorkspaceRepository(client: client)
+    }
+}
