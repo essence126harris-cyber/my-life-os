@@ -53,7 +53,14 @@ struct ContentView: View {
 
 private struct TodayView: View {
     @EnvironmentObject private var workspace: NativeWorkspaceStore
-    private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    private var columns: [GridItem] {
+        if horizontalSizeClass == .compact {
+            return [GridItem(.flexible(), spacing: 14)]
+        }
+        return [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+    }
 
     private var outstandingTasks: [NativeTask] { workspace.tasks.filter { !$0.isComplete } }
 
@@ -87,7 +94,7 @@ private struct TodayView: View {
                 .padding(18)
                 .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
             }
-            .padding(26)
+            .padding(horizontalSizeClass == .compact ? 16 : 26)
             .frame(maxWidth: 1120, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
