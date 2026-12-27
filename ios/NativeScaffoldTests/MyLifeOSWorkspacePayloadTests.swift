@@ -76,6 +76,32 @@ final class MyLifeOSWorkspacePayloadTests: XCTestCase {
         XCTAssertEqual(decoded, roundTripped)
     }
 
+
+    func testPreservesBooleanSignedIntegerAndNestedJSONTypes() throws {
+        let json = #"{"enabled":true,"disabled":false,"zero":0,"negative":-42,"nested":{"items":[true,9007199254740993,null,"text"]}}"#.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: json)
+
+        XCTAssertEqual(decoded.fields["enabled"], .bool(true))
+        XCTAssertEqual(decoded.fields["disabled"], .bool(false))
+        XCTAssertEqual(decoded.fields["zero"], .integer(0))
+        XCTAssertEqual(decoded.fields["negative"], .integer(-42))
+        XCTAssertEqual(
+            decoded.fields["nested"],
+            .object([
+                "items": .array([
+                    .bool(true),
+                    .integer(9_007_199_254_740_993),
+                    .null,
+                    .string("text")
+                ])
+            ])
+        )
+
+        let encoded = try JSONEncoder().encode(decoded)
+        let roundTripped = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: encoded)
+        XCTAssertEqual(decoded, roundTripped)
+    }
+
     func testHandlesLegacyPayloadWithMissingOptionalFields() throws {
         let json = #"{"tasks":[],"updatedAt":42}"#.data(using: .utf8)!
         let decoded = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: json)
