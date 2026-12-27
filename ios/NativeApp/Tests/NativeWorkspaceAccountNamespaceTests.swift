@@ -45,7 +45,7 @@ final class NativeWorkspaceAccountNamespaceTests: XCTestCase {
 @MainActor
 final class NativeWorkspaceStoreNamespaceTests: XCTestCase {
     private func makeDefaults() -> (UserDefaults, String) {
-        let suite = "MyLifeOS-NamespaceTests-\\(UUID().uuidString)"
+        let suite = "MyLifeOS-NamespaceTests-\(UUID().uuidString)"
         return (UserDefaults(suiteName: suite)!, suite)
     }
 
