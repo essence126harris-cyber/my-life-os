@@ -15,6 +15,7 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
     public var wellness: NativeWellnessRecord?
     public var completedHabitIDs: Set<String>
     public var habitDay: String?
+    var unknownFields: [String: NativeJSONValue]
 
     public init(
         schemaVersion: Int = 2,
@@ -26,7 +27,8 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
         savings: NativeSavingsRecord = NativeSavingsRecord(),
         wellness: NativeWellnessRecord? = nil,
         completedHabitIDs: Set<String> = [],
-        habitDay: String? = nil
+        habitDay: String? = nil,
+        unknownFields: [String: NativeJSONValue] = [:]
     ) {
         self.schemaVersion = schemaVersion
         self.tasks = tasks
@@ -38,10 +40,18 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
         self.wellness = wellness
         self.completedHabitIDs = completedHabitIDs
         self.habitDay = habitDay
+        self.unknownFields = unknownFields
     }
 
-    private enum CodingKeys: String, CodingKey {
+    private enum CodingKeys: String, CodingKey, CaseIterable {
         case schemaVersion, tasks, notes, schedule, calendarEntries, bills, savings, wellness, completedHabitIDs, habitDay
+    }
+
+    private struct DynamicKey: CodingKey {
+        let stringValue: String
+        let intValue: Int?
+        init?(stringValue: String) { self.stringValue = stringValue; self.intValue = nil }
+        init?(intValue: Int) { self.stringValue = String(intValue); self.intValue = intValue }
     }
 
     public init(from decoder: Decoder) throws {
@@ -56,6 +66,32 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
         wellness = try values.decodeIfPresent(NativeWellnessRecord.self, forKey: .wellness)
         completedHabitIDs = try values.decodeIfPresent(Set<String>.self, forKey: .completedHabitIDs) ?? []
         habitDay = try values.decodeIfPresent(String.self, forKey: .habitDay)
+
+        let dynamic = try decoder.container(keyedBy: DynamicKey.self)
+        let known = Set(CodingKeys.allCases.map(\.rawValue))
+        var extras: [String: NativeJSONValue] = [:]
+        for key in dynamic.allKeys where !known.contains(key.stringValue) {
+            extras[key.stringValue] = try dynamic.decode(NativeJSONValue.self, forKey: key)
+        }
+        unknownFields = extras
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: DynamicKey.self)
+        func key(_ name: String) -> DynamicKey { DynamicKey(stringValue: name)! }
+        try values.encode(schemaVersion, forKey: key(CodingKeys.schemaVersion.rawValue))
+        try values.encode(tasks, forKey: key(CodingKeys.tasks.rawValue))
+        try values.encode(notes, forKey: key(CodingKeys.notes.rawValue))
+        try values.encode(schedule, forKey: key(CodingKeys.schedule.rawValue))
+        try values.encode(calendarEntries, forKey: key(CodingKeys.calendarEntries.rawValue))
+        try values.encode(bills, forKey: key(CodingKeys.bills.rawValue))
+        try values.encode(savings, forKey: key(CodingKeys.savings.rawValue))
+        try values.encodeIfPresent(wellness, forKey: key(CodingKeys.wellness.rawValue))
+        try values.encode(completedHabitIDs, forKey: key(CodingKeys.completedHabitIDs.rawValue))
+        try values.encodeIfPresent(habitDay, forKey: key(CodingKeys.habitDay.rawValue))
+        for (name, value) in unknownFields where !CodingKeys.allCases.map(\.rawValue).contains(name) {
+            try values.encode(value, forKey: key(name))
+        }
     }
 }
 
@@ -78,7 +114,7 @@ public protocol NativeWorkspaceRepository: Sendable {
     func save(_ snapshot: NativeWorkspaceSnapshot, userID: UUID, expectedRevision: Int) async throws -> NativeWorkspaceRevision
 }
 
-private enum NativeJSONValue: Codable, Sendable {
+enum NativeJSONValue: Codable, Equatable, Sendable {
     case object([String: NativeJSONValue])
     case array([NativeJSONValue])
     case string(String)
