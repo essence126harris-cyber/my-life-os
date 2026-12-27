@@ -55,3 +55,87 @@ public enum NativeWorkspaceSyncPolicy {
         )
     }
 }
+
+
+import Combine
+
+@MainActor
+public final class NativeWorkspaceSyncCoordinator: ObservableObject {
+    public enum Status: Equatable {
+        case idle
+        case checking
+        case current
+        case restored
+        case localUploadNeedsApproval
+        case firstSyncNeedsReview
+        case conflictNeedsReview
+        case noRemoteData
+        case unavailable(String)
+    }
+
+    @Published public private(set) var status: Status = .idle
+    private let repository: (any NativeWorkspaceRepository)?
+
+    public init(repository: (any NativeWorkspaceRepository)? = NativeWorkspaceRepositoryFactory.makeDevelopmentRepository()) {
+        self.repository = repository
+    }
+
+    public func synchronize(accountID: String, store: NativeWorkspaceStore) async {
+        guard let repository, let userID = UUID(uuidString: accountID) else {
+            status = .unavailable("Cloud sync is not configured for this account.")
+            return
+        }
+        status = .checking
+        let local = store.makeCloudSnapshot()
+        let remote: NativeWorkspaceRevision?
+        do {
+            remote = try await repository.fetch(userID: userID)
+        } catch NativeWorkspaceRepositoryError.workspaceNotFound {
+            remote = nil
+        } catch {
+            status = .unavailable("Cloud workspace could not be reached. Local records remain safe.")
+            return
+        }
+
+        let decision = NativeWorkspaceSyncPolicy.decide(
+            isAuthenticated: true,
+            local: local,
+            localRevision: nil,
+            hasPendingLocalChanges: true,
+            remote: remote
+        )
+        switch decision {
+        case .restoreRemote(let snapshot, _):
+            store.restoreCloudSnapshot(snapshot)
+            status = .restored
+        case .noChanges:
+            status = .current
+        case .noRemoteWorkspace:
+            status = .noRemoteData
+        case .offerLocalUpload:
+            status = .localUploadNeedsApproval
+        case .reviewFirstSync:
+            status = .firstSyncNeedsReview
+        case .resolveConflict:
+            status = .conflictNeedsReview
+        case .signInRequired:
+            status = .unavailable("Sign in is required before cloud sync.")
+        }
+    }
+
+    /// Called only after the user confirms that their local workspace should
+    /// become the initial cloud copy. The RPC's expected revision prevents races.
+    public func uploadLocalAfterApproval(accountID: String, store: NativeWorkspaceStore) async {
+        guard let repository, let userID = UUID(uuidString: accountID) else {
+            status = .unavailable("Cloud sync is not configured for this account.")
+            return
+        }
+        status = .checking
+        do {
+            _ = try await repository.save(store.makeCloudSnapshot(), userID: userID, expectedRevision: 0)
+            status = .current
+        } catch {
+            status = .unavailable("The cloud save did not complete. Local records remain safe.")
+        }
+    }
+}
