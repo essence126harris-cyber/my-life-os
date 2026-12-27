@@ -82,7 +82,7 @@ public final class NativeWorkspaceSyncCoordinator: ObservableObject {
         self.defaults = defaults
     }
 
-    public func synchronize(accountID: String, store: NativeWorkspaceStore) async {
+    func synchronize(accountID: String, store: NativeWorkspaceStore) async {
         guard let repository, let userID = UUID(uuidString: accountID) else {
             status = .unavailable("Cloud sync is not configured for this account.")
             return
@@ -147,7 +147,7 @@ public final class NativeWorkspaceSyncCoordinator: ObservableObject {
 
     /// Called only after the user confirms that their local workspace should
     /// become the initial cloud copy. The RPC's expected revision prevents races.
-    public func uploadLocalAfterApproval(accountID: String, store: NativeWorkspaceStore) async {
+    func uploadLocalAfterApproval(accountID: String, store: NativeWorkspaceStore) async {
         guard let repository, let userID = UUID(uuidString: accountID) else {
             status = .unavailable("Cloud sync is not configured for this account.")
             return
