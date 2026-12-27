@@ -122,13 +122,15 @@ public final class SupabaseNativeWorkspaceRepository: NativeWorkspaceRepository,
     }
 
     public func fetch(userID: UUID) async throws -> NativeWorkspaceRevision {
-        let rows: [WorkspaceRow] = try await client
+        let response = try await client
             .from("workspaces")
             .select("data,revision,updated_at")
             .eq("user_id", value: userID.uuidString)
             .limit(1)
             .execute()
-            .value
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let rows = try decoder.decode([WorkspaceRow].self, from: response.data)
         guard let row = rows.first else {
             throw NativeWorkspaceRepositoryError.workspaceNotFound
         }
