@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-struct NativeTask: Identifiable, Codable, Equatable {
+struct NativeTask: Identifiable, Codable, Equatable, Sendable {
     var id: UUID
     var title: String
     var isComplete: Bool
@@ -13,7 +13,7 @@ struct NativeTask: Identifiable, Codable, Equatable {
     }
 }
 
-struct NativeNote: Identifiable, Codable, Equatable {
+struct NativeNote: Identifiable, Codable, Equatable, Sendable {
     var id: UUID
     var text: String
     var createdAt: Date
