@@ -53,6 +53,7 @@ struct ContentView: View {
 
 private struct TodayView: View {
     @EnvironmentObject private var workspace: NativeWorkspaceStore
+    @State private var activeEditor: DashboardEditor?
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
     private var outstandingTasks: [NativeTask] { workspace.tasks.filter { !$0.isComplete } }
@@ -93,6 +94,9 @@ private struct TodayView: View {
         }
         .background(LifePalette.ink)
         .navigationTitle("Today")
+        .sheet(item: $activeEditor) { editor in
+            DashboardRecordEditor(editor: editor).environmentObject(workspace)
+        }
     }
 
     private var header: some View {
@@ -144,12 +148,15 @@ private struct TodayView: View {
 
     private var scheduleCard: some View {
         DashboardCard(title: "DAILY FLOW", subtitle: "A gentle outline", symbol: "clock") {
-            ScheduleLine(time: "6:30", title: "Morning reset")
-            ScheduleLine(time: "8–4", title: "Work")
-            ScheduleLine(time: "Evening", title: "Personal time")
-            Text("Edit your schedule in a future Planner update.")
-                .font(.caption2)
-                .foregroundStyle(LifePalette.muted)
+            ForEach(workspace.schedule) { item in
+                ScheduleLine(time: item.time, title: item.title)
+            }
+            if workspace.schedule.isEmpty {
+                Text("Your schedule will appear here once you add your day.")
+                    .font(.caption).foregroundStyle(LifePalette.muted)
+            }
+            Button { activeEditor = .schedule } label: { Label("Edit schedule", systemImage: "plus") }
+                .font(.caption.weight(.semibold))
         }
     }
 
@@ -168,6 +175,12 @@ private struct TodayView: View {
                         .foregroundStyle(day == Calendar.current.component(.day, from: .now) ? LifePalette.ink : LifePalette.cream)
                 }
             }
+            ForEach(workspace.calendarEntries.prefix(2)) { entry in
+                Text("\(entry.date.formatted(date: .abbreviated, time: .omitted)) · \(entry.title)")
+                    .font(.caption).foregroundStyle(LifePalette.cream)
+            }
+            Button { activeEditor = .calendar } label: { Label("Add event", systemImage: "plus") }
+                .font(.caption.weight(.semibold))
         }
     }
 
@@ -191,24 +204,38 @@ private struct TodayView: View {
     private var moneyCard: some View {
         DashboardCard(title: "MONEY MOMENT", subtitle: "Your financial overview", symbol: "chart.line.uptrend.xyaxis") {
             HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text("$50").font(.system(size: 30, weight: .medium, design: .serif)).foregroundStyle(LifePalette.cream)
-                Text("weekly savings goal").font(.caption).foregroundStyle(LifePalette.muted)
+                Text(workspace.savings.savedAmount, format: .currency(code: Locale.current.currency?.identifier ?? "USD"))
+                    .font(.system(size: 27, weight: .medium, design: .serif)).foregroundStyle(LifePalette.cream)
+                Text("of \(workspace.savings.targetAmount.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))")
+                    .font(.caption).foregroundStyle(LifePalette.muted)
             }
-            ProgressView(value: 0)
+            ProgressView(value: workspace.savings.targetAmount > 0 ? min(1, (workspace.savings.savedAmount / workspace.savings.targetAmount as NSDecimalNumber).doubleValue) : 0)
                 .tint(LifePalette.bronze)
-            Text("Connect your savings tracker to show live progress.")
-                .font(.caption2)
-                .foregroundStyle(LifePalette.muted)
+            Text("\(workspace.savings.goalName) · \(workspace.savings.weeklyContribution.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD"))) weekly")
+                .font(.caption2).foregroundStyle(LifePalette.muted)
+            Text("\(workspace.bills.filter { !$0.isPaid }.count) unpaid bills")
+                .font(.caption2).foregroundStyle(LifePalette.muted)
+            HStack {
+                Button("Savings") { activeEditor = .savings }
+                Button("Add bill") { activeEditor = .bill }
+            }.font(.caption.weight(.semibold))
         }
     }
 
     private var wellnessCard: some View {
         DashboardCard(title: "WELLNESS", subtitle: "A little care counts", symbol: "heart") {
-            HabitLine(title: "Water tracker", symbol: "drop.fill")
-            HabitLine(title: "Running progress", symbol: "figure.run")
-            Text("Your personal trackers will be connected here.")
-                .font(.caption2)
-                .foregroundStyle(LifePalette.muted)
+            HStack {
+                HabitLine(title: "\(workspace.wellness.waterOunces) oz water", symbol: "drop.fill")
+                Spacer()
+                Button("+8 oz") { workspace.updateWellness(waterOunces: workspace.wellness.waterOunces + 8) }
+                    .font(.caption.weight(.semibold))
+            }
+            HStack {
+                HabitLine(title: "\(workspace.wellness.runningMiles, specifier: "%.1f") miles today", symbol: "figure.run")
+                Spacer()
+                Button("Log run") { activeEditor = .wellness }
+                    .font(.caption.weight(.semibold))
+            }
         }
     }
 
@@ -219,6 +246,111 @@ private struct TodayView: View {
               let range = calendar.range(of: .day, in: .month, for: first) else { return [] }
         let offset = calendar.component(.weekday, from: first) - 1
         return Array(repeating: nil, count: offset) + range.map { Optional($0) }
+    }
+}
+
+
+private enum DashboardEditor: String, Identifiable {
+    case schedule, calendar, savings, bill, wellness
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .schedule: "Edit schedule"
+        case .calendar: "Add calendar event"
+        case .savings: "Savings tracker"
+        case .bill: "Add bill"
+        case .wellness: "Log running"
+        }
+    }
+}
+
+private struct DashboardRecordEditor: View {
+    @EnvironmentObject private var workspace: NativeWorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    let editor: DashboardEditor
+    @State private var title = ""
+    @State private var time = ""
+    @State private var notes = ""
+    @State private var amount = ""
+    @State private var target = ""
+    @State private var saved = ""
+    @State private var weekly = ""
+    @State private var date = Date.now
+    @State private var miles = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                switch editor {
+                case .schedule:
+                    Section("Schedule item") {
+                        TextField("Time (e.g. 8:00 AM)", text: $time)
+                        TextField("Activity", text: $title)
+                    }
+                case .calendar:
+                    Section("Event details") {
+                        TextField("Event title", text: $title)
+                        DatePicker("Date and time", selection: $date)
+                        TextField("Notes (optional)", text: $notes, axis: .vertical)
+                    }
+                case .savings:
+                    Section("Savings goal") {
+                        TextField("Goal name", text: $title)
+                        TextField("Target amount", text: $target).keyboardType(.decimalPad)
+                        TextField("Amount saved", text: $saved).keyboardType(.decimalPad)
+                        TextField("Weekly contribution", text: $weekly).keyboardType(.decimalPad)
+                    }
+                case .bill:
+                    Section("Bill details") {
+                        TextField("Bill name", text: $title)
+                        TextField("Amount", text: $amount).keyboardType(.decimalPad)
+                        DatePicker("Due date", selection: $date, displayedComponents: .date)
+                    }
+                case .wellness:
+                    Section("Running log") {
+                        TextField("Miles completed today", text: $miles).keyboardType(.decimalPad)
+                        Text("Water intake can be updated directly on the dashboard.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle(editor.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save(); dismiss() }
+                        .disabled(!canSave)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private var canSave: Bool {
+        switch editor {
+        case .schedule: !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !time.isEmpty
+        case .calendar: !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .savings: Decimal(string: target) != nil && Decimal(string: saved) != nil && Decimal(string: weekly) != nil
+        case .bill: !title.isEmpty && Decimal(string: amount) != nil
+        case .wellness: Double(miles) != nil
+        }
+    }
+
+    private func save() {
+        switch editor {
+        case .schedule: workspace.addScheduleItem(time: time, title: title)
+        case .calendar: workspace.addCalendarEntry(date: date, title: title, notes: notes)
+        case .savings:
+            workspace.updateSavings(NativeSavingsRecord(
+                goalName: title.isEmpty ? "Savings goal" : title,
+                targetAmount: Decimal(string: target) ?? 0,
+                savedAmount: Decimal(string: saved) ?? 0,
+                weeklyContribution: Decimal(string: weekly) ?? 0
+            ))
+        case .bill: workspace.addBill(title: title, amount: Decimal(string: amount) ?? 0, dueDate: date)
+        case .wellness: workspace.updateWellness(runningMiles: workspace.wellness.runningMiles + (Double(miles) ?? 0))
+        }
     }
 }
 
