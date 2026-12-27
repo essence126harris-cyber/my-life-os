@@ -75,9 +75,11 @@ public final class NativeWorkspaceSyncCoordinator: ObservableObject {
 
     @Published public private(set) var status: Status = .idle
     private let repository: (any NativeWorkspaceRepository)?
+    private let defaults: UserDefaults
 
-    public init(repository: (any NativeWorkspaceRepository)? = NativeWorkspaceRepositoryFactory.makeDevelopmentRepository()) {
+    public init(repository: (any NativeWorkspaceRepository)? = NativeWorkspaceRepositoryFactory.makeDevelopmentRepository(), defaults: UserDefaults = .standard) {
         self.repository = repository
+        self.defaults = defaults
     }
 
     public func synchronize(accountID: String, store: NativeWorkspaceStore) async {
@@ -87,6 +89,11 @@ public final class NativeWorkspaceSyncCoordinator: ObservableObject {
         }
         status = .checking
         let local = store.makeCloudSnapshot()
+        let revisionKey = "native-cloud.revision.\(accountID)"
+        let baselineKey = "native-cloud.baseline.\(accountID)"
+        let localRevision = defaults.object(forKey: revisionKey) as? Int
+        let baseline = defaults.data(forKey: baselineKey).flatMap { try? JSONDecoder().decode(NativeWorkspaceSnapshot.self, from: $0) }
+        let hasPendingLocalChanges = baseline.map { $0 != local } ?? Self.hasContent(local)
         let remote: NativeWorkspaceRevision?
         do {
             remote = try await repository.fetch(userID: userID)
@@ -100,15 +107,17 @@ public final class NativeWorkspaceSyncCoordinator: ObservableObject {
         let decision = NativeWorkspaceSyncPolicy.decide(
             isAuthenticated: true,
             local: local,
-            localRevision: nil,
-            hasPendingLocalChanges: true,
+            localRevision: localRevision,
+            hasPendingLocalChanges: hasPendingLocalChanges,
             remote: remote
         )
         switch decision {
         case .restoreRemote(let snapshot, _):
             store.restoreCloudSnapshot(snapshot)
+            persistBaseline(snapshot, revision: remote?.revision, revisionKey: revisionKey, baselineKey: baselineKey)
             status = .restored
         case .noChanges:
+            if let remote { persistBaseline(local, revision: remote.revision, revisionKey: revisionKey, baselineKey: baselineKey) }
             status = .current
         case .noRemoteWorkspace:
             status = .noRemoteData
@@ -123,6 +132,19 @@ public final class NativeWorkspaceSyncCoordinator: ObservableObject {
         }
     }
 
+    private static func hasContent(_ snapshot: NativeWorkspaceSnapshot) -> Bool {
+        !snapshot.tasks.isEmpty || !snapshot.notes.isEmpty || !snapshot.schedule.isEmpty ||
+        !snapshot.calendarEntries.isEmpty || !snapshot.bills.isEmpty ||
+        snapshot.savings.targetAmount > 0 || snapshot.savings.savedAmount > 0 ||
+        snapshot.wellness != nil || !snapshot.completedHabitIDs.isEmpty
+    }
+
+    private func persistBaseline(_ snapshot: NativeWorkspaceSnapshot, revision: Int?, revisionKey: String, baselineKey: String) {
+        guard let revision, let data = try? JSONEncoder().encode(snapshot) else { return }
+        defaults.set(revision, forKey: revisionKey)
+        defaults.set(data, forKey: baselineKey)
+    }
+
     /// Called only after the user confirms that their local workspace should
     /// become the initial cloud copy. The RPC's expected revision prevents races.
     public func uploadLocalAfterApproval(accountID: String, store: NativeWorkspaceStore) async {
@@ -132,7 +154,8 @@ public final class NativeWorkspaceSyncCoordinator: ObservableObject {
         }
         status = .checking
         do {
-            _ = try await repository.save(store.makeCloudSnapshot(), userID: userID, expectedRevision: 0)
+            let saved = try await repository.save(store.makeCloudSnapshot(), userID: userID, expectedRevision: 0)
+            persistBaseline(saved.snapshot, revision: saved.revision, revisionKey: "native-cloud.revision.\(accountID)", baselineKey: "native-cloud.baseline.\(accountID)")
             status = .current
         } catch {
             status = .unavailable("The cloud save did not complete. Local records remain safe.")
