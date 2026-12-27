@@ -20,7 +20,8 @@
 		A10000000000000000000012 /* NativeWorkspaceSyncPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* NativeWorkspaceSyncPolicyTests.swift */; };
 		A10000000000000000000013 /* NativeWorkspaceAccountNamespace.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* NativeWorkspaceAccountNamespace.swift */; };
 		A10000000000000000000014 /* NativeWorkspaceAccountNamespaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* NativeWorkspaceAccountNamespaceTests.swift */; };
-\t\tA10000000000000000000015 /* LegacyWorkspaceReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* LegacyWorkspaceReviewView.swift */; };\n/* End PBXBuildFile section */
+		A10000000000000000000015 /* LegacyWorkspaceReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* LegacyWorkspaceReviewView.swift */; };
+/* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A20000000000000000000001 /* MyLifeOSNativeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyLifeOSNativeApp.swift; sourceTree = "<group>"; };
@@ -37,7 +38,8 @@
 		A20000000000000000000012 /* NativeWorkspaceSyncPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeWorkspaceSyncPolicyTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000013 /* NativeWorkspaceAccountNamespace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeWorkspaceAccountNamespace.swift; sourceTree = "<group>"; };
 		A20000000000000000000014 /* NativeWorkspaceAccountNamespaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeWorkspaceAccountNamespaceTests.swift; sourceTree = "<group>"; };
-\t\tA20000000000000000000015 /* LegacyWorkspaceReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyWorkspaceReviewView.swift; sourceTree = \"<group>\"; };\n/* End PBXFileReference section */
+		A20000000000000000000015 /* LegacyWorkspaceReviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyWorkspaceReviewView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A30000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000005 /* MyLifeOSNative in Frameworks */, A10000000000000000000009 /* Supabase in Frameworks */,); runOnlyForDeploymentPostprocessing = 0; };
