@@ -75,9 +75,19 @@ public final class NativeAuthenticationController: ObservableObject {
     @Published public private(set) var isBusy = false
 
     private let provider: any NativeAuthentication
+    private var authObservation: Task<Void, Never>?
 
     public init(provider: any NativeAuthentication = UnconfiguredNativeAuthentication()) {
         self.provider = provider
+    }
+
+    public func startObservingAuthChanges() {
+        guard authObservation == nil, let supabase = provider as? SupabaseNativeAuthentication else { return }
+        authObservation = supabase.observeAuthChanges { [weak self] account in
+            Task { @MainActor in
+                self?.state = account.map(NativeAuthState.signedIn) ?? .signedOut
+            }
+        }
     }
 
     public func restoreSession() async {
