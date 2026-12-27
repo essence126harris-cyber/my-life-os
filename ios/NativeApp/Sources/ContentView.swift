@@ -14,14 +14,10 @@ private enum LifePalette {
 struct ContentView: View {
     @State private var selection: NativeWorkspaceSection? = .overview
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
-    @State private var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
     @StateObject private var workspace = NativeWorkspaceStore()
 
     var body: some View {
-        NavigationSplitView(
-            columnVisibility: $columnVisibility,
-            preferredCompactColumn: $preferredCompactColumn
-        ) {
+        NavigationSplitView(columnVisibility: $columnVisibility) {
             List(NativeWorkspaceSection.allCases, selection: $selection) { section in
                 Label(section.title, systemImage: section.symbol)
                     .tag(section as NativeWorkspaceSection?)
