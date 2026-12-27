@@ -75,7 +75,7 @@ public final class NativeAuthenticationController: ObservableObject {
     @Published public private(set) var isBusy = false
 
     private let provider: any NativeAuthentication
-    private var authObservation: Task<Void, Never>?
+    private var authObservation: Task<Void, Never>? = nil
 
     public init(provider: any NativeAuthentication = UnconfiguredNativeAuthentication()) {
         self.provider = provider
