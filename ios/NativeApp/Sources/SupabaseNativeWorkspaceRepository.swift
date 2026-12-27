@@ -27,8 +27,7 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
         savings: NativeSavingsRecord = NativeSavingsRecord(),
         wellness: NativeWellnessRecord? = nil,
         completedHabitIDs: Set<String> = [],
-        habitDay: String? = nil,
-        unknownFields: [String: NativeJSONValue] = [:]
+        habitDay: String? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.tasks = tasks
@@ -40,7 +39,7 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
         self.wellness = wellness
         self.completedHabitIDs = completedHabitIDs
         self.habitDay = habitDay
-        self.unknownFields = unknownFields
+        self.unknownFields = [:]
     }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
