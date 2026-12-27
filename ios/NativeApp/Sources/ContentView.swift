@@ -148,7 +148,7 @@ private struct TodayView: View {
         DashboardCard(title: "THIS MONTH", subtitle: Date.now.formatted(.dateTime.month(.wide).year()), symbol: "calendar") {
             let days = calendarDays
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 7) {
-                ForEach(["S","M","T","W","T","F","S"], id: \.self + UUID().uuidString) { day in
+                ForEach(Array(["S","M","T","W","T","F","S"].enumerated()), id: \.offset) { _, day in
                     Text(day).font(.caption2.weight(.semibold)).foregroundStyle(LifePalette.muted)
                 }
                 ForEach(Array(days.enumerated()), id: \.offset) { _, day in
