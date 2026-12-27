@@ -1,0 +1,90 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000001 /* MyLifeOSNativeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* MyLifeOSNativeApp.swift */; };
+		A10000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* ContentView.swift */; };
+		A10000000000000000000003 /* NativeRuntimeConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* NativeRuntimeConfiguration.swift */; };
+		A10000000000000000000004 /* NativeRuntimeConfigurationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* NativeRuntimeConfigurationTests.swift */; };
+		A10000000000000000000005 /* MyLifeOSNative in Frameworks */ = {isa = PBXBuildFile; productRef = A50000000000000000000001 /* MyLifeOSNative */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A20000000000000000000001 /* MyLifeOSNativeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyLifeOSNativeApp.swift; sourceTree = "<group>"; };
+		A20000000000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		A20000000000000000000003 /* NativeRuntimeConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeRuntimeConfiguration.swift; sourceTree = "<group>"; };
+		A20000000000000000000004 /* NativeRuntimeConfigurationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeRuntimeConfigurationTests.swift; sourceTree = "<group>"; };
+		A20000000000000000000005 /* MyLifeOSNativeApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MyLifeOSNativeApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000006 /* MyLifeOSNativeAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MyLifeOSNativeAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A30000000000000000000001 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000005 /* MyLifeOSNative in Frameworks */,); runOnlyForDeploymentPostprocessing = 0; };
+		A30000000000000000000002 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A40000000000000000000001 = {isa = PBXGroup; children = (A40000000000000000000002 /* Sources */, A40000000000000000000003 /* Tests */, A40000000000000000000004 /* Products */,); sourceTree = "<group>"; };
+		A40000000000000000000002 /* Sources */ = {isa = PBXGroup; children = (A20000000000000000000001 /* MyLifeOSNativeApp.swift */, A20000000000000000000002 /* ContentView.swift */, A20000000000000000000003 /* NativeRuntimeConfiguration.swift */,); path = Sources; sourceTree = "<group>"; };
+		A40000000000000000000003 /* Tests */ = {isa = PBXGroup; children = (A20000000000000000000004 /* NativeRuntimeConfigurationTests.swift */,); path = Tests; sourceTree = "<group>"; };
+		A40000000000000000000004 /* Products */ = {isa = PBXGroup; children = (A20000000000000000000005 /* MyLifeOSNativeApp.app */, A20000000000000000000006 /* MyLifeOSNativeAppTests.xctest */,); name = Products; sourceTree = "<group>"; };
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A60000000000000000000001 /* MyLifeOSNativeApp */ = {isa = PBXNativeTarget; buildConfigurationList = A70000000000000000000001 /* Build configuration list for PBXNativeApp target */; buildPhases = (A30000000000000000000003 /* Sources */, A30000000000000000000001 /* Frameworks */, A30000000000000000000004 /* Resources */,); buildRules = (); dependencies = (); name = MyLifeOSNativeApp; packageProductDependencies = (A50000000000000000000001 /* MyLifeOSNative */,); productName = MyLifeOSNativeApp; productReference = A20000000000000000000005 /* MyLifeOSNativeApp.app */; productType = "com.apple.product-type.application"; };
+		A60000000000000000000002 /* MyLifeOSNativeAppTests */ = {isa = PBXNativeTarget; buildConfigurationList = A70000000000000000000002 /* Build configuration list for PBXNativeAppTests target */; buildPhases = (A30000000000000000000005 /* Sources */, A30000000000000000000002 /* Frameworks */, A30000000000000000000006 /* Resources */,); buildRules = (); dependencies = (A80000000000000000000001 /* PBXTargetDependency */,); name = MyLifeOSNativeAppTests; productName = MyLifeOSNativeAppTests; productReference = A20000000000000000000006 /* MyLifeOSNativeAppTests.xctest */; productType = "com.apple.product-type.bundle.unit-test"; };
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A90000000000000000000001 /* Project object */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1620; TargetAttributes = {A60000000000000000000001 = {CreatedOnToolsVersion = 16.2; }; A60000000000000000000002 = {CreatedOnToolsVersion = 16.2; TestTargetID = A60000000000000000000001; }; }; }; buildConfigurationList = A70000000000000000000003 /* Build configuration list for PBXProject */; compatibilityVersion = "Xcode 15.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base,); mainGroup = A40000000000000000000001; packageReferences = (A50000000000000000000002 /* XCLocalSwiftPackageReference "../.." */,); productRefGroup = A40000000000000000000004 /* Products */; projectDirPath = ""; projectRoot = ""; targets = (A60000000000000000000001 /* MyLifeOSNativeApp */, A60000000000000000000002 /* MyLifeOSNativeAppTests */,); };
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A30000000000000000000004 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A30000000000000000000006 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A30000000000000000000003 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001 /* MyLifeOSNativeApp.swift in Sources */, A10000000000000000000002 /* ContentView.swift in Sources */, A10000000000000000000003 /* NativeRuntimeConfiguration.swift in Sources */,); runOnlyForDeploymentPostprocessing = 0; };
+		A30000000000000000000005 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000004 /* NativeRuntimeConfigurationTests.swift in Sources */,); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A80000000000000000000001 /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = A60000000000000000000001 /* MyLifeOSNativeApp */; targetProxy = A80000000000000000000002 /* PBXContainerItemProxy */; };
+/* End PBXTargetDependency section */
+
+/* Begin PBXContainerItemProxy section */
+		A80000000000000000000002 /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = A90000000000000000000001 /* Project object */; proxyType = 1; remoteGlobalIDString = A60000000000000000000001; remoteInfo = MyLifeOSNativeApp; };
+/* End PBXContainerItemProxy section */
+
+/* Begin XCBuildConfiguration section */
+		AB0000000000000000000001 /* Debug project */ = {isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = YES; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Debug; };
+		AB0000000000000000000002 /* Release project */ = {isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = YES; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Release; };
+		AB0000000000000000000003 /* Debug app */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; ENABLE_TESTABILITY = YES; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; MARKETING_VERSION = 0.1.0; PRODUCT_BUNDLE_IDENTIFIER = com.essenceharris.mylifeos.native.dev; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
+		AB0000000000000000000004 /* Release app */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; MARKETING_VERSION = 0.1.0; PRODUCT_BUNDLE_IDENTIFIER = com.essenceharris.mylifeos.native.dev; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+		AB0000000000000000000005 /* Debug tests */ = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; PRODUCT_BUNDLE_IDENTIFIER = com.essenceharris.mylifeos.native.dev.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MyLifeOSNativeApp.app/MyLifeOSNativeApp"; }; name = Debug; };
+		AB0000000000000000000006 /* Release tests */ = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; PRODUCT_BUNDLE_IDENTIFIER = com.essenceharris.mylifeos.native.dev.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MyLifeOSNativeApp.app/MyLifeOSNativeApp"; }; name = Release; };
+		AB0000000000000000000007 /* Debug project config list marker */ = {isa = XCBuildConfiguration; buildSettings = {}; name = Debug; };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A70000000000000000000001 /* Build configuration list for PBXNativeApp target */ = {isa = XCConfigurationList; buildConfigurations = (AB0000000000000000000003 /* Debug app */, AB0000000000000000000004 /* Release app */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		A70000000000000000000002 /* Build configuration list for PBXNativeAppTests target */ = {isa = XCConfigurationList; buildConfigurations = (AB0000000000000000000005 /* Debug tests */, AB0000000000000000000006 /* Release tests */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		A70000000000000000000003 /* Build configuration list for PBXProject */ = {isa = XCConfigurationList; buildConfigurations = (AB0000000000000000000001 /* Debug project */, AB0000000000000000000002 /* Release project */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A50000000000000000000002 /* XCLocalSwiftPackageReference "../.." */ = {isa = XCLocalSwiftPackageReference; relativePath = ../..; };
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A50000000000000000000001 /* MyLifeOSNative */ = {isa = XCSwiftPackageProductDependency; package = A50000000000000000000002 /* XCLocalSwiftPackageReference "../.." */; productName = MyLifeOSNative; };
+/* End XCSwiftPackageProductDependency section */
+
+	};
+	rootObject = A90000000000000000000001 /* Project object */;
+}
