@@ -109,11 +109,20 @@ struct LegacyWorkspaceReviewView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
-                    ContentUnavailableView(
-                        "No workspace selected",
-                        systemImage: "doc.text.magnifyingglass",
-                        description: Text("Choose a JSON export of the existing My Life OS workspace to see every field and record count. This review does not modify the file.")
-                    )
+                    VStack(spacing: 10) {
+                        Image(systemName: "doc.text.magnifyingglass")
+                            .font(.system(size: 30))
+                            .foregroundStyle(.secondary)
+                        Text("No workspace selected")
+                            .font(.headline)
+                            .foregroundStyle(Color(red: 0.94, green: 0.89, blue: 0.82))
+                        Text("Choose a JSON export of the existing My Life OS workspace to see every field and record count. This review does not modify the file.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 40)
                 }
             }
             .padding(24)
