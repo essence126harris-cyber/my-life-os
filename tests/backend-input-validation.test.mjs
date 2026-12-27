@@ -30,7 +30,7 @@ test('media paths are confined to the authenticated user scrapbook namespace', (
   assert.equal(isOwnedMediaPath('scrapbook/user-1/photo.jpg', 'user-1'), true);
   assert.equal(isOwnedMediaPath('scrapbook/user-2/photo.jpg', 'user-1'), false);
   assert.equal(isOwnedMediaPath('scrapbook/user-1/../private.jpg', 'user-1'), false);
-  assert.equal(isOwnedMediaPath('scrapbook/user-1\\\\private.jpg', 'user-1'), false);
+  assert.equal(isOwnedMediaPath('scrapbook/user-1' + String.fromCharCode(92) + 'private.jpg', 'user-1'), false);
   assert.equal(isOwnedMediaPath('', 'user-1'), false);
   assert.equal(isOwnedMediaPath(null, 'user-1'), false);
 });
