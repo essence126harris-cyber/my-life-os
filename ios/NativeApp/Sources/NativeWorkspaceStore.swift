@@ -25,20 +25,31 @@ public struct NativeNote: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
-/// Personal data remains in this app's local sandbox. No network client is present.
+/// Personal data remains local. Account-scoped storage is opt-in and never
+/// adopts the legacy device-local records automatically.
 @MainActor
 final class NativeWorkspaceStore: ObservableObject {
     @Published private(set) var tasks: [NativeTask]
     @Published private(set) var notes: [NativeNote]
 
     private let defaults: UserDefaults
-    private let tasksKey = "native-dev.tasks.v1"
-    private let notesKey = "native-dev.notes.v1"
+    private let tasksKey: String?
+    private let notesKey: String?
 
-    init(defaults: UserDefaults = .standard) {
+    private static let legacyTasksKey = "native-dev.tasks.v1"
+    private static let legacyNotesKey = "native-dev.notes.v1"
+
+    init(
+        defaults: UserDefaults = .standard,
+        namespace: NativeWorkspaceAccountNamespace = .deviceLocal
+    ) {
         self.defaults = defaults
-        tasks = Self.load([NativeTask].self, key: "native-dev.tasks.v1", from: defaults) ?? []
-        notes = Self.load([NativeNote].self, key: "native-dev.notes.v1", from: defaults) ?? []
+        // Invalid account subjects intentionally produce unavailable keys.
+        // They must never fall back to shared device-local storage.
+        tasksKey = try? namespace.storageKey(for: Self.legacyTasksKey)
+        notesKey = try? namespace.storageKey(for: Self.legacyNotesKey)
+        tasks = tasksKey.flatMap { Self.load([NativeTask].self, key: $0, from: defaults) } ?? []
+        notes = notesKey.flatMap { Self.load([NativeNote].self, key: $0, from: defaults) } ?? []
     }
 
     func addTask(_ title: String) {
@@ -71,8 +82,8 @@ final class NativeWorkspaceStore: ObservableObject {
         save(notes, key: notesKey)
     }
 
-    private func save<Value: Encodable>(_ value: Value, key: String) {
-        guard let data = try? JSONEncoder().encode(value) else { return }
+    private func save<Value: Encodable>(_ value: Value, key: String?) {
+        guard let key, let data = try? JSONEncoder().encode(value) else { return }
         defaults.set(data, forKey: key)
     }
 
