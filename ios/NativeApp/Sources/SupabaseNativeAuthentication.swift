@@ -26,7 +26,7 @@ public final class SupabaseNativeAuthentication: NativeAuthentication, @unchecke
         } catch {
             // A missing/expired session is a signed-out state. Network and
             // server errors are not silently converted into successful auth.
-            if let authError = error as? AuthError, authError == .sessionNotFound {
+            if let authError = error as? AuthError, authError == .sessionMissing {
                 return nil
             }
             throw error
