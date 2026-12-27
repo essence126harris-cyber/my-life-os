@@ -25,19 +25,27 @@ public struct NativeNote: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
+private struct NativeDailyHabitRecord: Codable {
+    let day: String
+    var completedIDs: Set<String>
+}
+
 /// Personal data remains local. Account-scoped storage is opt-in and never
 /// adopts the legacy device-local records automatically.
 @MainActor
 final class NativeWorkspaceStore: ObservableObject {
     @Published private(set) var tasks: [NativeTask]
     @Published private(set) var notes: [NativeNote]
+    @Published private(set) var completedHabitIDs: Set<String>
 
     private let defaults: UserDefaults
     private let tasksKey: String?
     private let notesKey: String?
+    private let habitsKey: String?
 
     private static let legacyTasksKey = "native-dev.tasks.v1"
     private static let legacyNotesKey = "native-dev.notes.v1"
+    private static let dailyHabitsKey = "native-dev.habits.daily.v1"
 
     init(
         defaults: UserDefaults = .standard,
@@ -48,8 +56,12 @@ final class NativeWorkspaceStore: ObservableObject {
         // They must never fall back to shared device-local storage.
         tasksKey = try? namespace.storageKey(for: Self.legacyTasksKey)
         notesKey = try? namespace.storageKey(for: Self.legacyNotesKey)
+        habitsKey = try? namespace.storageKey(for: Self.dailyHabitsKey)
         tasks = tasksKey.flatMap { Self.load([NativeTask].self, key: $0, from: defaults) } ?? []
         notes = notesKey.flatMap { Self.load([NativeNote].self, key: $0, from: defaults) } ?? []
+        let today = Self.dayStamp(for: .now)
+        let record = habitsKey.flatMap { Self.load(NativeDailyHabitRecord.self, key: $0, from: defaults) }
+        completedHabitIDs = record?.day == today ? (record?.completedIDs ?? []) : []
     }
 
     func addTask(_ title: String) {
@@ -69,6 +81,26 @@ final class NativeWorkspaceStore: ObservableObject {
         guard tasksKey != nil else { return }
         tasks.remove(atOffsets: offsets)
         save(tasks, key: tasksKey)
+    }
+
+    func toggleHabit(_ id: String) {
+        guard habitsKey != nil, !id.isEmpty else { return }
+        if completedHabitIDs.contains(id) {
+            completedHabitIDs.remove(id)
+        } else {
+            completedHabitIDs.insert(id)
+        }
+        let record = NativeDailyHabitRecord(day: Self.dayStamp(for: .now), completedIDs: completedHabitIDs)
+        save(record, key: habitsKey)
+    }
+
+    private static func dayStamp(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
     }
 
     func addNote(_ text: String) {
