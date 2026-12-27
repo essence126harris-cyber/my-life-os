@@ -61,6 +61,9 @@ struct LegacyWorkspaceReviewView: View {
                                     .font(.caption2.weight(.semibold))
                                     .foregroundStyle(field.isSourceAudited ? Color(red: 0.73, green: 0.56, blue: 0.37) : .orange)
                             }
+                            Text("Native area · " + field.nativeArea)
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(field.isSourceAudited ? Color(red: 0.73, green: 0.56, blue: 0.37) : .orange)
                             Text(field.preview)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
