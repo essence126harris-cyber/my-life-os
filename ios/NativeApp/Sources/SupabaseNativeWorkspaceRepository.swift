@@ -13,6 +13,8 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
     public var bills: [NativeBill]
     public var savings: NativeSavingsRecord
     public var wellness: NativeWellnessRecord?
+    public var completedHabitIDs: Set<String>
+    public var habitDay: String?
 
     public init(
         schemaVersion: Int = 2,
@@ -22,7 +24,9 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
         calendarEntries: [NativeCalendarEntry] = [],
         bills: [NativeBill] = [],
         savings: NativeSavingsRecord = NativeSavingsRecord(),
-        wellness: NativeWellnessRecord? = nil
+        wellness: NativeWellnessRecord? = nil,
+        completedHabitIDs: Set<String> = [],
+        habitDay: String? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.tasks = tasks
@@ -32,10 +36,12 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
         self.bills = bills
         self.savings = savings
         self.wellness = wellness
+        self.completedHabitIDs = completedHabitIDs
+        self.habitDay = habitDay
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, tasks, notes, schedule, calendarEntries, bills, savings, wellness
+        case schemaVersion, tasks, notes, schedule, calendarEntries, bills, savings, wellness, completedHabitIDs, habitDay
     }
 
     public init(from decoder: Decoder) throws {
@@ -48,6 +54,8 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
         bills = try values.decodeIfPresent([NativeBill].self, forKey: .bills) ?? []
         savings = try values.decodeIfPresent(NativeSavingsRecord.self, forKey: .savings) ?? NativeSavingsRecord()
         wellness = try values.decodeIfPresent(NativeWellnessRecord.self, forKey: .wellness)
+        completedHabitIDs = try values.decodeIfPresent(Set<String>.self, forKey: .completedHabitIDs) ?? []
+        habitDay = try values.decodeIfPresent(String.self, forKey: .habitDay)
     }
 }
 
