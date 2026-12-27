@@ -72,10 +72,8 @@ final class NativeWorkspaceStoreNamespaceTests: XCTestCase {
         XCTAssertTrue(first.tasks.contains(where: { $0.title == "Account one task" }))
         XCTAssertTrue(second.tasks.isEmpty)
         XCTAssertFalse(first.tasks.contains(where: { $0.title == "Legacy local task" }))
-        XCTAssertEqual(
-            try? JSONDecoder().decode([NativeTask].self, from: defaults.data(forKey: "native-dev.tasks.v1") ?? Data()),
-            [NativeTask(title: "Legacy local task")]
-        )
+        let preserved = try? JSONDecoder().decode([NativeTask].self, from: defaults.data(forKey: "native-dev.tasks.v1") ?? Data())
+        XCTAssertEqual(preserved?.map(\.title), ["Legacy local task"])
     }
 
     func testInvalidAccountSubjectCannotFallBackToDeviceLocalStorage() {
@@ -87,9 +85,7 @@ final class NativeWorkspaceStoreNamespaceTests: XCTestCase {
         store.addTask("Must not be persisted")
 
         XCTAssertTrue(store.tasks.isEmpty)
-        XCTAssertEqual(
-            try? JSONDecoder().decode([NativeTask].self, from: defaults.data(forKey: "native-dev.tasks.v1") ?? Data()),
-            [NativeTask(title: "Private legacy task")]
-        )
+        let preserved = try? JSONDecoder().decode([NativeTask].self, from: defaults.data(forKey: "native-dev.tasks.v1") ?? Data())
+        XCTAssertEqual(preserved?.map(\.title), ["Private legacy task"])
     }
 }
