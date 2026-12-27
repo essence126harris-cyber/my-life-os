@@ -13,7 +13,7 @@ concurrency:
 jobs:
   build-device-ipa:
     # Use a standard GitHub-hosted macOS runner; xcode-27 is not a standard runner label.
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - name: Check out private app source
