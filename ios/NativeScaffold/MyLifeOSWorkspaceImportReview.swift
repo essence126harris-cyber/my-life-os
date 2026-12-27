@@ -1,80 +1,98 @@
 import Foundation
 
-/// A field-by-field, read-only manifest of exactly what a legacy workspace contains.
-/// The payload itself remains the import source; this type never transforms or writes it.
+/// A lossless, read-only inventory of a legacy React workspace.
+/// Every top-level key is represented, including keys unknown to this build.
 public struct MyLifeOSWorkspaceImportReview: Equatable, Sendable {
-    public enum FieldKind: String, Equatable, Sendable {
-        case collection
-        case scalar
-        case configuration
-        case unknown
+    public struct Field: Equatable, Sendable {
+        public let key: String
+        public let kind: String
+        public let itemCount: Int?
+        public let preview: String
+        public let isSourceAudited: Bool
     }
 
-    public struct Field: Equatable, Sendable, Identifiable {
+    public struct Area: Equatable, Sendable {
         public let key: String
-        public let kind: FieldKind
-        public let valueType: String
-        public let recordCount: Int?
+        public let recordCount: Int
         public let isPresent: Bool
-        /// Exact JSON value from the source payload, encoded without normalization.
-        public let sourceJSON: String?
-        public var id: String { key }
     }
 
     public let fields: [Field]
+    public let areas: [Area]
     public let missingAuditedKeys: Set<String>
     public let unrecognizedKeys: Set<String>
 
     public init(payload: MyLifeOSWorkspacePayload) {
-        let collections: Set<String> = [
+        fields = payload.fields.keys.sorted().compactMap { key in
+            guard let value = payload.fields[key] else { return nil }
+            let kind: String
+            let itemCount: Int?
+            let preview: String
+            switch value {
+            case .array(let values):
+                kind = "Array"
+                itemCount = values.count
+                preview = "\(values.count) items"
+            case .object(let values):
+                kind = "Object"
+                itemCount = values.count
+                preview = "\(values.count) properties"
+            case .string(let value):
+                kind = "String"
+                itemCount = nil
+                preview = Self.preview(value)
+            case .integer(let value):
+                kind = "Integer"
+                itemCount = nil
+                preview = String(value)
+            case .number(let value):
+                kind = "Number"
+                itemCount = nil
+                preview = String(value)
+            case .bool(let value):
+                kind = "Boolean"
+                itemCount = nil
+                preview = String(value)
+            case .null:
+                kind = "Null"
+                itemCount = nil
+                preview = "null"
+            }
+            return Field(
+                key: key,
+                kind: kind,
+                itemCount: itemCount,
+                preview: preview,
+                isSourceAudited: MyLifeOSWorkspacePayload.sourceAuditedKeys.contains(key)
+            )
+        }
+
+        let collectionKeys: [String] = [
             "races", "savedRecipes", "trips", "travelPlaces", "pantry",
             "groceryItems", "tasks", "habits", "notes", "priorities",
             "schedule", "bills", "weeklyMeals", "events", "photos",
             "stickers", "tarotJournal", "tradingJournal", "tradingVideos",
             "widgets", "navOrder", "hiddenNav"
         ]
-        let configurations: Set<String> = [
-            "zodiac", "bottom", "theme", "layout", "animalPrint", "updatedAt"
-        ]
-        let orderedKeys = MyLifeOSWorkspacePayload.sourceAuditedKeys.sorted()
-            + payload.unrecognizedKeys.sorted()
-
-        self.fields = orderedKeys.map { key in
+        areas = collectionKeys.map { key in
             guard let value = payload.fields[key] else {
-                return Field(key: key, kind: .scalar, valueType: "Missing",
-                             recordCount: nil, isPresent: false, sourceJSON: nil)
+                return Area(key: key, recordCount: 0, isPresent: false)
             }
-            let kind: FieldKind = collections.contains(key) ? .collection
-                : (configurations.contains(key) ? .configuration
-                : (MyLifeOSWorkspacePayload.sourceAuditedKeys.contains(key) ? .scalar : .unknown))
-            let type: String
-            let count: Int?
-            switch value {
-            case .object(let object):
-                type = "Object"; count = kind == .collection ? 1 : nil
-                _ = object
-            case .array(let values):
-                type = "Array"; count = values.count
-            case .string: type = "String"; count = nil
-            case .integer: type = "Integer"; count = nil
-            case .number: type = "Number"; count = nil
-            case .bool: type = "Boolean"; count = nil
-            case .null: type = "Null"; count = nil
+            if case .array(let values) = value {
+                return Area(key: key, recordCount: values.count, isPresent: true)
             }
-            let data = try? JSONEncoder().encode(value)
-            let json = data.flatMap { String(data: $0, encoding: .utf8) }
-            return Field(key: key, kind: kind, valueType: type,
-                         recordCount: count, isPresent: true, sourceJSON: json)
+            return Area(key: key, recordCount: 0, isPresent: true)
         }
-        self.missingAuditedKeys = payload.missingAuditedKeys
-        self.unrecognizedKeys = payload.unrecognizedKeys
+        missingAuditedKeys = payload.missingAuditedKeys
+        unrecognizedKeys = payload.unrecognizedKeys
     }
 
-    public var collectionFields: [Field] { fields.filter { $0.kind == .collection } }
-    public var nonCollectionFields: [Field] { fields.filter { $0.kind != .collection } }
     public var totalCollectionRecords: Int {
-        collectionFields.reduce(0) { $0 + ($1.recordCount ?? 0) }
+        areas.reduce(0) { $0 + $1.recordCount }
     }
-    public var presentFieldCount: Int { fields.filter(\.isPresent).count }
-    public var missingFieldCount: Int { fields.filter { !$0.isPresent }.count }
+
+    private static func preview(_ value: String) -> String {
+        let compact = value.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        return compact.count > 72 ? String(compact.prefix(72)) + "…" : compact
+    }
 }
