@@ -1,0 +1,8 @@
+[
+  {
+    "name": "virgo-monthly-yahoo-refresh",
+    "cron": "0 9 1 * *",
+    "handler": "virgoMonthlyHoroscopeRefresh",
+    "timezone": "America/New_York"
+  }
+]

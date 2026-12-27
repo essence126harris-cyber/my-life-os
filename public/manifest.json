@@ -1,0 +1,10 @@
+{
+  "name": "My Life OS",
+  "short_name": "Life OS",
+  "description": "Your customizable everyday planner, goals, rituals and reflections.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f1e9",
+  "theme_color": "#8e355c"
+}

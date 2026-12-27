@@ -1,0 +1,95 @@
+[
+  {
+    "name": "Import an Apple Maps place into a trip",
+    "sanity": true,
+    "viewport": "mobile",
+    "covers": ["Apple Maps link validation", "place name and address extraction", "place category auto-fill", "save place with original Maps link", "saved place opens in Apple Maps"],
+    "description": "Verifies a valid Apple Maps link fills the place form and the saved place retains its map link.",
+    "steps": ["Open Travel and select a trip", "Paste a valid Apple Maps place link", "Wait for the place name and available address to populate", "Save the place", "Open the saved place in Apple Maps"],
+    "expected": "The place form is populated from the link, the saved place shows its extracted details, and its Apple Maps link opens the original place."
+  },
+  {
+    "name": "Reject non-Apple Maps links without losing manual entry",
+    "viewport": "desktop",
+    "covers": ["Apple Maps domain validation", "manual place entry fallback", "invalid link feedback"],
+    "description": "Verifies unsupported links show a clear message while manual place entry remains available.",
+    "steps": ["Open Travel and select a trip", "Paste a non-Apple Maps URL", "Review the validation message", "Enter a place name manually and save it"],
+    "expected": "The unsupported URL is rejected with a clear message and the manually entered place can still be saved."
+  },
+  {
+    "name": "Show the 7-day weather forecast on Today",
+    "viewport": "mobile",
+    "covers": ["weekly weather widget", "daily high and low temperatures", "local weather location selection", "forecast refresh"],
+    "description": "Verifies the Today dashboard displays a seven-day forecast and exposes location and refresh controls.",
+    "steps": ["Open Today", "Review the seven forecast days and temperature ranges", "Choose Use my location or refresh the forecast"],
+    "expected": "A seven-day forecast with daily conditions and high/low temperatures is visible, with controls to select device location and refresh."
+  },
+  {
+    "name": "Browse recipes by cuisine and verify Chinese dishes",
+    "sanity": true,
+    "viewport": "mobile",
+    "covers": [
+      "Italian Mexican American and Chinese filters",
+      "Chinese recipe collection",
+      "original recipe source links"
+    ],
+    "description": "Verifies the four cuisine filters expose their own non-soup recipe collections and source links.",
+    "steps": [
+      "Open Recipes",
+      "Choose Chinese in the cuisine filters",
+      "Open Chicken and Broccoli and follow its original recipe link"
+    ],
+    "expected": "Chinese recipes appear under the Chinese filter and the source link opens the credited recipe publisher."
+  },
+  {
+    "name": "Exclude soup recipes and preserve favorites and meal plans",
+    "viewport": "desktop",
+    "covers": [
+      "soup removal",
+      "recipe favorites",
+      "meal planning",
+      "grocery transfer"
+    ],
+    "description": "Verifies soup dishes are no longer offered and the remaining recipe workflows continue to work.",
+    "steps": [
+      "Browse all recipes",
+      "Search for soup",
+      "Favorite a non-soup recipe and add it to Planner",
+      "Send its missing ingredients to Groceries"
+    ],
+    "expected": "No soup recipes appear; the selected recipe can still be favorited, planned, and transferred to Groceries."
+  },
+  {
+    "name": "Search pantry ingredients across cuisines",
+    "viewport": "desktop",
+    "covers": [
+      "recipe search",
+      "pantry matching",
+      "missing ingredient calculation"
+    ],
+    "description": "Verifies ingredient search and pantry matching across the expanded cuisine catalog.",
+    "steps": [
+      "Select broccoli in the pantry",
+      "Search for broccoli",
+      "Review Chinese and Italian matches"
+    ],
+    "expected": "Recipes containing broccoli appear and available and missing ingredients are correctly listed. Breakfast and snack categories remain browsable."
+  },
+  {
+    "name": "Exclude unwanted ingredients",
+    "viewport": "desktop",
+    "covers": [
+      "no quinoa",
+      "no canned tuna",
+      "no duplicate recipe names"
+    ],
+    "description": "Verifies the curated catalog excludes ingredients the user avoids and does not repeat recipe titles.",
+    "steps": [
+      "Browse all recipes",
+      "Search for quinoa",
+      "Search for canned tuna",
+      "Review recipe titles"
+    ],
+    "expected": "No quinoa or canned tuna recipes appear and recipe titles are unique."
+  }
+]
