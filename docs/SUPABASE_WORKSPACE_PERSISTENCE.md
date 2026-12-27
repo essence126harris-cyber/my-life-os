@@ -37,3 +37,18 @@ Run these checks against a disposable Supabase project before wiring the app:
 10. Unknown legacy workspace keys survive a read/write round trip unchanged.
 
 Do not run production imports or configure production identity providers as part of these checks.
+
+## Native repository implementation
+
+The native app now includes `SupabaseNativeWorkspaceRepository` behind the `NativeWorkspaceRepository` protocol:
+- Reads the authenticated user's row from `workspaces` and decodes the versioned Tasks/Notes snapshot.
+- Saves through `save_workspace(p_data, p_expected_revision)`; it does not issue direct table writes.
+- Returns the server revision and timestamp after a successful save.
+- Uses only the configured project URL and publishable key. Supabase Auth supplies the user's session token to database requests.
+- Is created only when both development configuration values are present.
+
+This is a persistence adapter, not yet an automatic sync rollout. The existing `NativeWorkspaceStore` remains local-first and does not silently upload local data. The next integration step is an authenticated sync coordinator that compares local and remote state, explicitly handles first-run/import and stale-revision conflicts, and reports pending/offline changes in the UI. Do not enable automatic first-sync overwrite until conflict UX and merge behavior are tested.
+
+## Native app build configuration
+
+Both Debug and Release app configurations receive `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` through build settings. Supply these as local/Xcode or CI development build settings; do not commit project-specific credentials. The values are non-secret client configuration, but should still point only to the isolated development project until cutover approval.
