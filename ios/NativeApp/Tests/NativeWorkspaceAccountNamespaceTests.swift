@@ -76,6 +76,25 @@ final class NativeWorkspaceStoreNamespaceTests: XCTestCase {
         XCTAssertEqual(preserved?.map(\.title), ["Legacy local task"])
     }
 
+    func testDailyHabitCheckInsPersistAndRemainAccountScoped() {
+        let suite = "MyLifeOS-HabitTests-\\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let first = NativeWorkspaceStore(defaults: defaults, namespace: .account(subject: "habit-user-1"))
+        first.toggleHabit("water")
+        XCTAssertTrue(first.completedHabitIDs.contains("water"))
+
+        let restored = NativeWorkspaceStore(defaults: defaults, namespace: .account(subject: "habit-user-1"))
+        let other = NativeWorkspaceStore(defaults: defaults, namespace: .account(subject: "habit-user-2"))
+        XCTAssertTrue(restored.completedHabitIDs.contains("water"))
+        XCTAssertFalse(other.completedHabitIDs.contains("water"))
+
+        restored.toggleHabit("water")
+        let cleared = NativeWorkspaceStore(defaults: defaults, namespace: .account(subject: "habit-user-1"))
+        XCTAssertFalse(cleared.completedHabitIDs.contains("water"))
+    }
+
     func testInvalidAccountSubjectCannotFallBackToDeviceLocalStorage() {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
