@@ -1,12 +1,23 @@
 import Foundation
 
-/// Safe defaults for the native development shell.
-///
-/// A backend URL is intentionally absent. Do not add the production origin here.
+/// Non-secret development configuration supplied through the app's Info.plist.
+/// Only a Supabase project URL and publishable key belong in the client.
 enum NativeRuntimeConfiguration {
-    static let backendBaseURL: URL? = nil
+    static let supabaseURL: URL? = {
+        guard let raw = Bundle.main.object(forInfoDictionaryKey: "SUPABASE_URL") as? String,
+              let url = URL(string: raw),
+              url.scheme == "https",
+              url.host != nil else { return nil }
+        return url
+    }()
+
+    static let supabasePublishableKey: String? = {
+        guard let value = Bundle.main.object(forInfoDictionaryKey: "SUPABASE_PUBLISHABLE_KEY") as? String,
+              !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return value
+    }()
 
     static var canAccessBackend: Bool {
-        backendBaseURL != nil
+        supabaseURL != nil && supabasePublishableKey != nil
     }
 }
