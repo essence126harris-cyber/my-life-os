@@ -67,7 +67,7 @@ public final class SupabaseNativeAuthentication: NativeAuthentication, @unchecke
         _ handler: @escaping @Sendable (NativeAccount?) -> Void
     ) -> Task<Void, Never> {
         Task {
-            for await (_, session) in await client.auth.authStateChanges {
+            for await (_, session) in client.auth.authStateChanges {
                 handler(session.map(Self.account(from:)))
             }
         }
