@@ -1,0 +1,34 @@
+# Environment files and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.mobileprovision
+*.provisionprofile
+secrets/
+credentials/
+
+# JavaScript dependencies and generated output
+node_modules/
+dist/
+coverage/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Native/Xcode generated files
+build/
+DerivedData/
+*.xcuserstate
+*.xcuserdata/
+*.xcarchive/
+*.ipa
+*.dSYM/
+.swiftpm/
+Package.resolved
+
+# Local operating-system/editor files
+.DS_Store
+.idea/
+.vscode/
