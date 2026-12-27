@@ -147,6 +147,51 @@ final class NativeWorkspaceStoreNamespaceTests: XCTestCase {
         XCTAssertTrue(store.notes.isEmpty)
     }
 
+
+    func testScheduleCalendarBillsSavingsAndWellnessPersistLocally() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = NativeWorkspaceStore(defaults: defaults)
+        let eventDate = Date(timeIntervalSince1970: 1_800_000_000)
+        store.addScheduleItem(time: "08:00", title: "Focus time")
+        store.addCalendarEntry(date: eventDate, title: "Appointment", notes: "Bring documents")
+        store.addBill(title: "Electric", amount: Decimal(85), dueDate: eventDate)
+        store.updateSavings(NativeSavingsRecord(goalName: "Emergency fund", targetAmount: 5000, savedAmount: 250, weeklyContribution: 50))
+        store.updateWellness(waterOunces: 64, runningMiles: 3.5)
+
+        let restored = NativeWorkspaceStore(defaults: defaults)
+        XCTAssertEqual(restored.schedule.first?.title, "Focus time")
+        XCTAssertEqual(restored.calendarEntries.first?.notes, "Bring documents")
+        XCTAssertEqual(restored.bills.first?.amount, Decimal(85))
+        XCTAssertEqual(restored.savings.savedAmount, Decimal(250))
+        XCTAssertEqual(restored.wellness.waterOunces, 64)
+        XCTAssertEqual(restored.wellness.runningMiles, 3.5)
+    }
+
+    func testFinancialAndCalendarRecordsAreAccountScoped() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let first = NativeWorkspaceStore(defaults: defaults, namespace: .account(subject: "owner-1"))
+        let second = NativeWorkspaceStore(defaults: defaults, namespace: .account(subject: "owner-2"))
+        first.addBill(title: "Rent", amount: 700, dueDate: .now)
+        first.addCalendarEntry(date: .now, title: "Private event")
+        first.updateSavings(NativeSavingsRecord(goalName: "Private goal", targetAmount: 1000, savedAmount: 300))
+
+        XCTAssertTrue(second.bills.isEmpty)
+        XCTAssertTrue(second.calendarEntries.isEmpty)
+        XCTAssertEqual(second.savings.savedAmount, 0)
+    }
+
+    func testBillPaidStatePersistsAfterStoreRecreation() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = NativeWorkspaceStore(defaults: defaults)
+        store.addBill(title: "Phone", amount: 50, dueDate: .now)
+        guard let bill = store.bills.first else { XCTFail("Expected bill"); return }
+        store.toggleBillPaid(bill)
+        XCTAssertTrue(NativeWorkspaceStore(defaults: defaults).bills.first?.isPaid == true)
+    }
+
     func testInvalidAccountSubjectCannotFallBackToDeviceLocalStorage() {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
