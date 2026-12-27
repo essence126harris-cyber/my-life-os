@@ -112,44 +112,38 @@ final class MyLifeOSWorkspacePayloadTests: XCTestCase {
     }
 
     func testReviewListsEverySourceFieldAndShowsExactSourceValues() throws {
-        let json = #"{"tasks":[{"id":"t1"},{"id":"t2"}],"savings":125.5,"water":8,"theme":"leopard-luxe","futureFeature":{"enabled":true}}"#.data(using: .utf8)!
+        let json = #"{ "tasks":[{"id":"t1"},{"id":"t2"}],"savings":125.5,"water":8,"theme":"leopard-luxe","futureFeature":{"enabled":true} }"#.data(using: .utf8)!
         let payload = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: json)
         let review = MyLifeOSWorkspaceImportReview(payload: payload)
 
-        XCTAssertEqual(Set(review.fields.map(\\.key)), Set(payload.fields.keys))
-        XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.itemCount, 2)
-        XCTAssertEqual(review.fields.first(where: { $0.key == "savings" })?.kind, "Number")
-        XCTAssertNil(review.fields.first(where: { $0.key == "savings" })?.itemCount)
-        XCTAssertEqual(review.fields.first(where: { $0.key == "futureFeature" })?.nativeArea, "Retain verbatim · not yet mapped")
+        XCTAssertEqual(Set(review.fields.map(\.key)), MyLifeOSWorkspacePayload.sourceAuditedKeys.union(payload.unrecognizedKeys))
+        XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.recordCount, 2)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.kind, .collection)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "savings" })?.valueType, "Number")
+        XCTAssertNil(review.fields.first(where: { $0.key == "savings" })?.recordCount)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "futureFeature" })?.kind, .unknown)
+        XCTAssertTrue(review.fields.first(where: { $0.key == "futureFeature" })?.sourceJSON?.contains("enabled") == true)
         XCTAssertEqual(review.missingAuditedKeys, MyLifeOSWorkspacePayload.sourceAuditedKeys.subtracting(payload.fields.keys))
         XCTAssertEqual(payload.fields["savings"], .number(125.5))
     }
 
     func testImportReviewReportsLegacyCollectionsWithoutMutatingPayload() throws {
         let json = #"""
-        {
-          "tasks":[{"id":"t1"},{"id":"t2"}],
-          "bills":[{"id":"b1"}],
-          "savedRecipes":["recipe-1","recipe-2","recipe-3"],
-          "groceryItems":[],
-          "habits":[{"id":"h1"}],
-          "futureWidget":{"enabled":true}
-        }
+        {"tasks":[{"id":"t1"},{"id":"t2"}],"bills":[{"id":"b1"}],"savedRecipes":["recipe-1","recipe-2","recipe-3"],"groceryItems":[],"habits":[{"id":"h1"}],"futureWidget":{"enabled":true}}
         """#.data(using: .utf8)!
         let payload = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: json)
         let original = payload
         let review = MyLifeOSWorkspaceImportReview(payload: payload)
 
-        XCTAssertEqual(review.areas.first(where: { $0.key == "tasks" })?.recordCount, 2)
-        XCTAssertEqual(review.areas.first(where: { $0.key == "bills" })?.recordCount, 1)
-        XCTAssertEqual(review.areas.first(where: { $0.key == "savedRecipes" })?.recordCount, 3)
-        XCTAssertEqual(review.areas.first(where: { $0.key == "groceryItems" })?.recordCount, 0)
-        XCTAssertEqual(review.areas.first(where: { $0.key == "groceryItems" })?.isPresent, true)
-        XCTAssertEqual(review.areas.first(where: { $0.key == "trips" })?.isPresent, false)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.recordCount, 2)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "bills" })?.recordCount, 1)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "savedRecipes" })?.recordCount, 3)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "groceryItems" })?.recordCount, 0)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "groceryItems" })?.isPresent, true)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "trips" })?.isPresent, false)
         XCTAssertEqual(review.unrecognizedKeys, ["futureWidget"])
         XCTAssertEqual(payload, original, "Review must not mutate the source payload.")
     }
-
 
     func testImportReviewInventoriesEveryFieldAndDoesNotMiscountScalars() throws {
         let json = #"""
@@ -157,15 +151,16 @@ final class MyLifeOSWorkspacePayloadTests: XCTestCase {
         """#.data(using: .utf8)!
         let payload = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: json)
         let review = MyLifeOSWorkspaceImportReview(payload: payload)
-        XCTAssertEqual(Set(review.fields.map(\.key)), Set(payload.fields.keys))
-        XCTAssertEqual(review.fields.count, payload.fields.count)
-        XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.kind, "Array")
-        XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.itemCount, 2)
-        XCTAssertEqual(review.fields.first(where: { $0.key == "water" })?.kind, "Integer")
-        XCTAssertNil(review.fields.first(where: { $0.key == "water" })?.itemCount)
-        XCTAssertEqual(review.areas.first(where: { $0.key == "tasks" })?.recordCount, 2)
-        XCTAssertEqual(review.areas.first(where: { $0.key == "bills" })?.recordCount, 0)
+        XCTAssertEqual(Set(review.fields.map(\.key)), MyLifeOSWorkspacePayload.sourceAuditedKeys.union(payload.unrecognizedKeys))
+        XCTAssertEqual(review.fields.count, MyLifeOSWorkspacePayload.sourceAuditedKeys.union(payload.unrecognizedKeys).count)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.valueType, "Array")
+        XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.recordCount, 2)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "water" })?.valueType, "Integer")
+        XCTAssertNil(review.fields.first(where: { $0.key == "water" })?.recordCount)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.kind, .collection)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "bills" })?.recordCount, 0)
         XCTAssertEqual(review.unrecognizedKeys, ["futureModule"])
         XCTAssertEqual(payload.fields["futureModule"], .object(["enabled": .bool(true)]))
     }
+
 }
