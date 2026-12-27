@@ -127,6 +127,35 @@ final class NativeWorkspaceStore: ObservableObject {
     }
 
     
+    enum RecoveryBackupError: Error, Equatable {
+        case tooLarge
+        case unsupportedVersion
+        case invalidPayload
+    }
+
+    /// Export a portable, versioned copy of all native iPad records.
+    func makeRecoveryBackup() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(makeCloudSnapshot())
+    }
+
+    /// Replaces local records only when an explicit caller invokes this method
+    /// after showing the user the backup contents and obtaining confirmation.
+    func restoreRecoveryBackup(_ data: Data) throws {
+        guard data.count <= 10 * 1024 * 1024 else { throw RecoveryBackupError.tooLarge }
+        let snapshot: NativeWorkspaceSnapshot
+        do {
+            snapshot = try JSONDecoder().decode(NativeWorkspaceSnapshot.self, from: data)
+        } catch {
+            throw RecoveryBackupError.invalidPayload
+        }
+        guard (1...2).contains(snapshot.schemaVersion) else {
+            throw RecoveryBackupError.unsupportedVersion
+        }
+        restoreCloudSnapshot(snapshot)
+    }
+
     func makeCloudSnapshot() -> NativeWorkspaceSnapshot {
         NativeWorkspaceSnapshot(
             tasks: tasks,
