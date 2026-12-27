@@ -164,10 +164,16 @@ private struct TodayView: View {
 
     private var habitsCard: some View {
         DashboardCard(title: "HABIT CHECK-IN", subtitle: "Build consistency, one day at a time", symbol: "leaf") {
-            HabitLine(title: "Move your body", symbol: "figure.run")
-            HabitLine(title: "Drink your water", symbol: "drop")
-            HabitLine(title: "Plan tomorrow", symbol: "pencil.line")
-            Text("Habit tracking controls are coming in the next feature pass.")
+            HabitCheckRow(title: "Move your body", symbol: "figure.run", id: "movement", isComplete: workspace.completedHabitIDs.contains("movement")) {
+                workspace.toggleHabit("movement")
+            }
+            HabitCheckRow(title: "Drink your water", symbol: "drop", id: "water", isComplete: workspace.completedHabitIDs.contains("water")) {
+                workspace.toggleHabit("water")
+            }
+            HabitCheckRow(title: "Plan tomorrow", symbol: "pencil.line", id: "planning", isComplete: workspace.completedHabitIDs.contains("planning")) {
+                workspace.toggleHabit("planning")
+            }
+            Text("\(workspace.completedHabitIDs.count) of 3 habits completed today")
                 .font(.caption2)
                 .foregroundStyle(LifePalette.muted)
         }
@@ -275,6 +281,29 @@ private struct HabitLine: View {
             Image(systemName: symbol).foregroundStyle(LifePalette.rose).frame(width: 18)
             Text(title).font(.subheadline).foregroundStyle(LifePalette.cream)
         }
+    }
+}
+
+private struct HabitCheckRow: View {
+    let title: String
+    let symbol: String
+    let id: String
+    let isComplete: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: isComplete ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isComplete ? LifePalette.bronze : LifePalette.muted)
+                Image(systemName: symbol).foregroundStyle(LifePalette.rose).frame(width: 18)
+                Text(title).font(.subheadline).foregroundStyle(LifePalette.cream)
+                Spacer()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(isComplete ? "completed" : "not completed")")
     }
 }
 
