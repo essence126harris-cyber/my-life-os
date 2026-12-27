@@ -116,7 +116,7 @@ struct ContentView: View {
 
 private struct TodayView: View {
     @EnvironmentObject private var workspace: NativeWorkspaceStore
-    @State private var activeEditor: DashboardEditor?\n    @State private var showingLegacyWorkspacePicker = false\n    @State private var legacyPayload: MyLifeOSWorkspacePayload?\n    @State private var legacyReviewError: String?
+    @State private var activeEditor: DashboardEditor?\n    @State private var showingLegacyWorkspacePicker = false\n    @State private var showingLegacyReview = false\n    @State private var legacyPayload: MyLifeOSWorkspacePayload?\n    @State private var legacyReviewError: String?
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
     private var outstandingTasks: [NativeTask] { workspace.tasks.filter { !$0.isComplete } }
