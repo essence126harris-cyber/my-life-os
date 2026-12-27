@@ -89,6 +89,23 @@ final class NativeWorkspaceSyncPolicyTests: XCTestCase {
         XCTAssertEqual(decision, .reviewFirstSync(local: local, remote: remote, remoteRevision: 3))
     }
 
+    func testEmptyStoreWithDefaultZeroWellnessDoesNotCountAsLocalContent() {
+        let emptyStoreSnapshot = NativeWorkspaceSnapshot(
+            wellness: NativeWellnessRecord(day: "2026-12-27", waterOunces: 0, runningMiles: 0)
+        )
+        let noRemoteDecision = NativeWorkspaceSyncPolicy.decide(
+            isAuthenticated: true, local: emptyStoreSnapshot, localRevision: nil,
+            hasPendingLocalChanges: false, remote: nil
+        )
+        XCTAssertEqual(noRemoteDecision, .noRemoteWorkspace)
+
+        let remoteDecision = NativeWorkspaceSyncPolicy.decide(
+            isAuthenticated: true, local: emptyStoreSnapshot, localRevision: nil,
+            hasPendingLocalChanges: false, remote: remoteRevision(3)
+        )
+        XCTAssertEqual(remoteDecision, .restoreRemote(snapshot: remote, revision: 3))
+    }
+
     func testEmptyLocalWorkspaceCanRestoreExistingCloudWorkspace() {
         let decision = NativeWorkspaceSyncPolicy.decide(
             isAuthenticated: true, local: NativeWorkspaceSnapshot(), localRevision: nil,
