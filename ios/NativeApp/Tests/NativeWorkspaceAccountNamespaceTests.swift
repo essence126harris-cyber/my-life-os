@@ -77,7 +77,7 @@ final class NativeWorkspaceStoreNamespaceTests: XCTestCase {
     }
 
     func testDailyHabitCheckInsPersistAndRemainAccountScoped() {
-        let suite = "MyLifeOS-HabitTests-\\(UUID().uuidString)"
+        let suite = "MyLifeOS-HabitTests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
 
@@ -93,6 +93,58 @@ final class NativeWorkspaceStoreNamespaceTests: XCTestCase {
         restored.toggleHabit("water")
         let cleared = NativeWorkspaceStore(defaults: defaults, namespace: .account(subject: "habit-user-1"))
         XCTAssertFalse(cleared.completedHabitIDs.contains("water"))
+    }
+
+
+    func testTasksPersistAcrossStoreRecreationAndCanBeCompletedAndDeleted() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let first = NativeWorkspaceStore(defaults: defaults)
+        first.addTask("Plan the week")
+        guard let task = first.tasks.first else {
+            XCTFail("Expected newly added task")
+            return
+        }
+
+        let restored = NativeWorkspaceStore(defaults: defaults)
+        XCTAssertEqual(restored.tasks, first.tasks)
+        restored.toggleTask(task)
+
+        let completed = NativeWorkspaceStore(defaults: defaults)
+        XCTAssertEqual(completed.tasks.first?.isComplete, true)
+        completed.deleteTasks(at: IndexSet(integer: 0))
+
+        let afterDelete = NativeWorkspaceStore(defaults: defaults)
+        XCTAssertTrue(afterDelete.tasks.isEmpty)
+    }
+
+    func testNotesPersistAcrossStoreRecreationAndCanBeDeleted() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let first = NativeWorkspaceStore(defaults: defaults)
+        first.addNote("Remember the appointment")
+        XCTAssertEqual(first.notes.first?.text, "Remember the appointment")
+
+        let restored = NativeWorkspaceStore(defaults: defaults)
+        XCTAssertEqual(restored.notes, first.notes)
+        restored.deleteNotes(at: IndexSet(integer: 0))
+
+        let afterDelete = NativeWorkspaceStore(defaults: defaults)
+        XCTAssertTrue(afterDelete.notes.isEmpty)
+    }
+
+    func testTaskAndNoteInputsIgnoreWhitespaceOnlyValues() {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let store = NativeWorkspaceStore(defaults: defaults)
+        store.addTask("  \n ")
+        store.addNote(" \t ")
+
+        XCTAssertTrue(store.tasks.isEmpty)
+        XCTAssertTrue(store.notes.isEmpty)
     }
 
     func testInvalidAccountSubjectCannotFallBackToDeviceLocalStorage() {
