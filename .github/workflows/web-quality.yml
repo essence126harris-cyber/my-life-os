@@ -1,0 +1,48 @@
+name: React TypeScript and production build
+
+on:
+  push:
+    branches:
+      - native-ipad-private-build
+    paths:
+      - "src/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.json"
+      - "vite.config.ts"
+      - ".github/workflows/web-quality.yml"
+  pull_request:
+    branches:
+      - native-ipad-private-build
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-quality-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  react-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Strict TypeScript check
+        run: npm run typecheck
+
+      - name: Production Vite build
+        run: npm run build
