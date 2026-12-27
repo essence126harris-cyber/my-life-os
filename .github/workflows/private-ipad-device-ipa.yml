@@ -1,0 +1,69 @@
+name: Private iPad device IPA (unsigned for local signing)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: my-life-os-device-ipa
+  cancel-in-progress: false
+
+jobs:
+  build-device-ipa:
+    # Xcode 27 includes iPadOS 27 device support; this hosted runner is Apple silicon.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - name: Check out private app source
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcode-select -p
+          swift --version
+
+      - name: Run Swift package tests
+        run: swift test --package-path .
+
+      - name: Resolve Xcode project packages
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project ios/NativeApp/MyLifeOSNative.xcodeproj \
+            -scheme MyLifeOSNativeApp
+
+      - name: Archive iOS device app without signing credentials
+        run: |
+          set -euo pipefail
+          xcodebuild archive \
+            -project ios/NativeApp/MyLifeOSNative.xcodeproj \
+            -scheme MyLifeOSNativeApp \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/MyLifeOS.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/MyLifeOSDerivedData" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package unsigned IPA for Sideloadly or AltStore signing
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/MyLifeOS.xcarchive/Products/Applications/MyLifeOSNativeApp.app"
+          test -d "$APP" || { echo "Expected app bundle missing: $APP"; find "$RUNNER_TEMP/MyLifeOS.xcarchive" -maxdepth 5 -name '*.app' -print; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          test -f "$APP/Info.plist"
+          test -d "$APP/Frameworks" || true
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto "$APP" "$RUNNER_TEMP/ipa/Payload/MyLifeOSNativeApp.app"
+          (cd "$RUNNER_TEMP/ipa" && /usr/bin/zip -qry "$GITHUB_WORKSPACE/My-Life-OS-unsigned.ipa" Payload)
+          test -s "$GITHUB_WORKSPACE/My-Life-OS-unsigned.ipa"
+          echo "Created unsigned device IPA. It is not installable until signed with an Apple account."
+
+      - name: Upload unsigned device IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-life-os-unsigned-device-ipa
+          path: My-Life-OS-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 3
