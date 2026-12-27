@@ -1,0 +1,108 @@
+import Foundation
+import SwiftUI
+
+struct NativeTask: Identifiable, Codable, Equatable {
+    var id: UUID
+    var title: String
+    var isComplete: Bool
+
+    init(id: UUID = UUID(), title: String, isComplete: Bool = false) {
+        self.id = id
+        self.title = title
+        self.isComplete = isComplete
+    }
+}
+
+struct NativeNote: Identifiable, Codable, Equatable {
+    var id: UUID
+    var text: String
+    var createdAt: Date
+
+    init(id: UUID = UUID(), text: String, createdAt: Date = .now) {
+        self.id = id
+        self.text = text
+        self.createdAt = createdAt
+    }
+}
+
+/// Personal data remains in this app's local sandbox. No network client is present.
+@MainActor
+final class NativeWorkspaceStore: ObservableObject {
+    @Published private(set) var tasks: [NativeTask]
+    @Published private(set) var notes: [NativeNote]
+
+    private let defaults: UserDefaults
+    private let tasksKey = "native-dev.tasks.v1"
+    private let notesKey = "native-dev.notes.v1"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        tasks = Self.load([NativeTask].self, key: "native-dev.tasks.v1", from: defaults) ?? []
+        notes = Self.load([NativeNote].self, key: "native-dev.notes.v1", from: defaults) ?? []
+    }
+
+    func addTask(_ title: String) {
+        let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        tasks.insert(NativeTask(title: cleaned), at: 0)
+        save(tasks, key: tasksKey)
+    }
+
+    func toggleTask(_ task: NativeTask) {
+        guard let index = tasks.firstIndex(where: { $0.id == task.id }) else { return }
+        tasks[index].isComplete.toggle()
+        save(tasks, key: tasksKey)
+    }
+
+    func deleteTasks(at offsets: IndexSet) {
+        tasks.remove(atOffsets: offsets)
+        save(tasks, key: tasksKey)
+    }
+
+    func addNote(_ text: String) {
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        notes.insert(NativeNote(text: cleaned), at: 0)
+        save(notes, key: notesKey)
+    }
+
+    func deleteNotes(at offsets: IndexSet) {
+        notes.remove(atOffsets: offsets)
+        save(notes, key: notesKey)
+    }
+
+    private func save<Value: Encodable>(_ value: Value, key: String) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        defaults.set(data, forKey: key)
+    }
+
+    private static func load<Value: Decodable>(_ type: Value.Type, key: String, from defaults: UserDefaults) -> Value? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+}
+
+enum NativeWorkspaceSection: String, CaseIterable, Identifiable {
+    case overview
+    case tasks
+    case notes
+    case roadmap
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .overview: "Today"
+        case .tasks: "Tasks"
+        case .notes: "Notes"
+        case .roadmap: "Workspace"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .overview: "square.grid.2x2"
+        case .tasks: "checklist"
+        case .notes: "note.text"
+        case .roadmap: "square.stack.3d.up"
+        }
+    }
+}
