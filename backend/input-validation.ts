@@ -13,5 +13,5 @@ export function isSupportedImagePayload(content: unknown, contentType: unknown, 
 export function isOwnedMediaPath(path: unknown, userId: string): path is string {
   if (typeof path !== 'string' || path.length === 0) return false;
   const prefix = `scrapbook/${userId}/`;
-  return path.startsWith(prefix) && !path.includes('..') && !path.includes('\\\\');
+  return path.startsWith(prefix) && !path.includes('..') && !path.includes(String.fromCharCode(92));
 }
