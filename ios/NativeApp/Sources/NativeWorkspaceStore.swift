@@ -54,30 +54,32 @@ final class NativeWorkspaceStore: ObservableObject {
 
     func addTask(_ title: String) {
         let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else { return }
+        guard !cleaned.isEmpty, tasksKey != nil else { return }
         tasks.insert(NativeTask(title: cleaned), at: 0)
         save(tasks, key: tasksKey)
     }
 
     func toggleTask(_ task: NativeTask) {
-        guard let index = tasks.firstIndex(where: { $0.id == task.id }) else { return }
+        guard tasksKey != nil, let index = tasks.firstIndex(where: { $0.id == task.id }) else { return }
         tasks[index].isComplete.toggle()
         save(tasks, key: tasksKey)
     }
 
     func deleteTasks(at offsets: IndexSet) {
+        guard tasksKey != nil else { return }
         tasks.remove(atOffsets: offsets)
         save(tasks, key: tasksKey)
     }
 
     func addNote(_ text: String) {
         let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleaned.isEmpty else { return }
+        guard !cleaned.isEmpty, notesKey != nil else { return }
         notes.insert(NativeNote(text: cleaned), at: 0)
         save(notes, key: notesKey)
     }
 
     func deleteNotes(at offsets: IndexSet) {
+        guard notesKey != nil else { return }
         notes.remove(atOffsets: offsets)
         save(notes, key: notesKey)
     }
