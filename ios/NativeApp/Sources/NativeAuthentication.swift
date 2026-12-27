@@ -39,6 +39,7 @@ public enum NativeAuthError: Error, Equatable {
 public protocol NativeAuthentication: Sendable {
     func restoreSession() async throws -> NativeAccount?
     func signIn(using provider: NativeAuthProvider) async throws -> NativeAccount
+    func signIn(provider: NativeAuthProvider, idToken: String, nonce: String?) async throws -> NativeAccount
     func signOut() async throws
 }
 
@@ -52,6 +53,10 @@ public struct UnconfiguredNativeAuthentication: NativeAuthentication {
     }
 
     public func signIn(using provider: NativeAuthProvider) async throws -> NativeAccount {
+        throw NativeAuthError.providerNotConfigured(provider)
+    }
+
+    public func signIn(provider: NativeAuthProvider, idToken: String, nonce: String?) async throws -> NativeAccount {
         throw NativeAuthError.providerNotConfigured(provider)
     }
 
