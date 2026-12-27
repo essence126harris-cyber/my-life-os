@@ -36,25 +36,11 @@ TEST_DESTINATION="platform=iOS Simulator,id=$DEVICE_UDID"
 echo "XCTest destination: $TEST_DESTINATION"
 
 echo "== Run native iPad Simulator XCTest suite =="
-xcodebuild \
-  -project "$PROJECT" \
-  -scheme "$SCHEME" \
-  -destination "$TEST_DESTINATION" \
-  -configuration Debug \
-  -derivedDataPath "$DERIVED_DATA" \
-  -parallel-testing-enabled NO \
-  CODE_SIGNING_ALLOWED=NO \
-  test
+xcodebuild -project "$PROJECT" -scheme "$SCHEME" -destination "$TEST_DESTINATION" -configuration Debug -derivedDataPath "$DERIVED_DATA" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
 
 echo "== Build native SwiftUI app for iPad Simulator =="
-xcodebuild \
-  -project "$PROJECT" \
-  -scheme "$SCHEME" \
-  -destination "$DESTINATION" \
-  -configuration Debug \
-  -derivedDataPath "$DERIVED_DATA" \
-  CODE_SIGNING_ALLOWED=NO \
-  build
+xcodebuild -project "$PROJECT" -scheme "$SCHEME" -destination "$DESTINATION" -configuration Debug -derivedDataPath "$DERIVED_DATA" CODE_SIGNING_ALLOWED=NO build
+
 
 APP="$DERIVED_DATA/Build/Products/Debug-iphonesimulator/MyLifeOSNativeApp.app"
 if [[ ! -d "$APP" ]]; then
