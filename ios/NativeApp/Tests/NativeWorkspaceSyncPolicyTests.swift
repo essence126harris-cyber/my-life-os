@@ -33,6 +33,15 @@ final class NativeWorkspaceSyncPolicyTests: XCTestCase {
         XCTAssertEqual(decoded, snapshot)
     }
 
+    func testUnknownLegacyFieldsSurviveCloudSnapshotDecodeAndEncode() throws {
+        let source = #"{"schemaVersion":1,"tasks":[],"notes":[],"legacyRecipes":[{"name":"Pasta"}],"futureModule":{"enabled":true}}"#.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(NativeWorkspaceSnapshot.self, from: source)
+        let reencoded = try JSONEncoder().encode(decoded)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: reencoded) as? [String: Any])
+        XCTAssertNotNil(object["legacyRecipes"])
+        XCTAssertNotNil(object["futureModule"])
+    }
+
     func testLegacyCloudSnapshotDecodesWithoutLosingCompatibility() throws {
         let legacy = #"{"schemaVersion":1,"tasks":[],"notes":[]}"#.data(using: .utf8)!
         let decoded = try JSONDecoder().decode(NativeWorkspaceSnapshot.self, from: legacy)
