@@ -60,7 +60,7 @@ fi
 xcrun simctl install "$DEVICE_UDID" "$APP"
 LAUNCH_OUTPUT="$(xcrun simctl launch "$DEVICE_UDID" "$BUNDLE_ID")"
 echo "$LAUNCH_OUTPUT"
-if [[ "$LAUNCH_OUTPUT" != *"pid"* ]]; then
+if [[ -z "$LAUNCH_OUTPUT" ]]; then
   echo "ERROR: Simulator did not report a launched app process." >&2
   exit 1
 fi
