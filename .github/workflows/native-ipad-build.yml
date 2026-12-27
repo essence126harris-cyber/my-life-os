@@ -44,6 +44,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: my-life-os-native-ipad-simulator
-          path: artifacts/My-Life-OS-Native-iPad-Simulator.zip
+          path: |
+            artifacts/My-Life-OS-Native-iPad-Simulator.zip
+            artifacts/My-Life-OS-iPad-Smoke-Test.png
           if-no-files-found: error
           retention-days: 7
