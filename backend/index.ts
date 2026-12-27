@@ -111,7 +111,6 @@ export const handler = router({
   }],
   'POST /api/media/urls': [requireAuth(), async ({ user, body }) => {
     const payload = body as { paths?: string[] };
-    const prefix = 'scrapbook/' + user!.userId + '/';
     if (!Array.isArray(payload?.paths) || payload.paths.length > 30 || payload.paths.some(path => !isOwnedMediaPath(path, user!.userId))) return error('Invalid scrapbook image paths.', 400);
     const urls = await storage.url(payload.paths);
     return json({ urls });
