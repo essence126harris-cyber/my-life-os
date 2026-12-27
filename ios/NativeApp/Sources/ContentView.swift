@@ -209,12 +209,22 @@ private struct TodayView: View {
                 Text("of \(workspace.savings.targetAmount.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))")
                     .font(.caption).foregroundStyle(LifePalette.muted)
             }
-            ProgressView(value: workspace.savings.targetAmount > 0 ? min(1, (workspace.savings.savedAmount / workspace.savings.targetAmount as NSDecimalNumber).doubleValue) : 0)
+            ProgressView(value: workspace.savings.targetAmount > 0 ? min(1, NSDecimalNumber(decimal: workspace.savings.savedAmount).dividing(by: NSDecimalNumber(decimal: workspace.savings.targetAmount)).doubleValue) : 0)
                 .tint(LifePalette.bronze)
             Text("\(workspace.savings.goalName) · \(workspace.savings.weeklyContribution.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD"))) weekly")
                 .font(.caption2).foregroundStyle(LifePalette.muted)
             Text("\(workspace.bills.filter { !$0.isPaid }.count) unpaid bills")
                 .font(.caption2).foregroundStyle(LifePalette.muted)
+            ForEach(workspace.bills.prefix(2)) { bill in
+                Button { workspace.toggleBillPaid(bill) } label: {
+                    HStack {
+                        Image(systemName: bill.isPaid ? "checkmark.circle.fill" : "circle")
+                        Text(bill.title).lineLimit(1)
+                        Spacer()
+                        Text(bill.amount, format: .currency(code: Locale.current.currency?.identifier ?? "USD"))
+                    }.font(.caption).foregroundStyle(LifePalette.cream)
+                }.buttonStyle(.plain)
+            }
             HStack {
                 Button("Savings") { activeEditor = .savings }
                 Button("Add bill") { activeEditor = .bill }
