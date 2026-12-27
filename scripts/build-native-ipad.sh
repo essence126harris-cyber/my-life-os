@@ -36,14 +36,14 @@ TEST_DESTINATION="platform=iOS Simulator,id=$DEVICE_UDID"
 echo "XCTest destination: $TEST_DESTINATION"
 
 echo "== Run native iPad Simulator XCTest suite =="
-xcodebuild \\
-  -project "$PROJECT" \\
-  -scheme "$SCHEME" \\
-  -destination "$TEST_DESTINATION" \\
-  -configuration Debug \\
-  -derivedDataPath "$DERIVED_DATA" \\
-  -parallel-testing-enabled NO \\
-  CODE_SIGNING_ALLOWED=NO \\
+xcodebuild \
+  -project "$PROJECT" \
+  -scheme "$SCHEME" \
+  -destination "$TEST_DESTINATION" \
+  -configuration Debug \
+  -derivedDataPath "$DERIVED_DATA" \
+  -parallel-testing-enabled NO \
+  CODE_SIGNING_ALLOWED=NO \
   test
 
 echo "== Build native SwiftUI app for iPad Simulator =="
