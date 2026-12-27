@@ -77,17 +77,31 @@ export const handler = router({
     return json({ data: record?.data ?? null });
   }],
   'PUT /api/workspace': [requireAuth(), async ({ user, body }) => {
-    const payload = body as { data?: Record<string, unknown> };
-    if (!payload?.data || typeof payload.data !== 'object') return error('A workspace data object is required.', 400);
-    if (JSON.stringify(payload.data).length > 180000) return error('Workspace is too large to save.', 413);
+    const payload = body as { data?: unknown };
+    if (!payload.data || typeof payload.data !== 'object' || Array.isArray(payload.data)) {
+      return error('A workspace data object is required.', 400);
+    }
+    let serialized: string;
+    try {
+      serialized = JSON.stringify(payload.data);
+    } catch {
+      return error('Workspace data must be valid JSON.', 400);
+    }
+    if (serialized.length > 180000) return error('Workspace is too large to save.', 413);
     const [saved] = await db.tx.update('workspaces', [{ id: user!.userId, record: { data: payload.data, updatedAt: Date.now() } }]);
     if (!saved) return error('Workspace could not be saved.', 500);
     return json({ ok: true });
   }],
   'POST /api/media': [requireAuth(), async ({ user, body }) => {
-    const payload = body as { content?: string; contentType?: string };
-    if (!payload?.content || !payload.contentType || !allowedTypes.has(payload.contentType)) return error('A supported image file is required.', 400);
+    const payload = body as { content?: unknown; contentType?: unknown };
+    if (typeof payload?.content !== 'string' || !payload.content ||
+        typeof payload.contentType !== 'string' || !allowedTypes.has(payload.contentType)) {
+      return error('A supported image file is required.', 400);
+    }
     if (payload.content.length > MAX_IMAGE_BYTES) return error('Image is too large. Choose a smaller image.', 413);
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(payload.content) || payload.content.length % 4 !== 0) {
+      return error('Image content must be valid base64 data.', 400);
+    }
     const extension = payload.contentType === 'image/png' ? 'png' : payload.contentType === 'image/webp' ? 'webp' : 'jpg';
     const path = 'scrapbook/' + user!.userId + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 9) + '.' + extension;
     const [saved] = await storage.write([{ path, content: payload.content, contentType: payload.contentType }]);
