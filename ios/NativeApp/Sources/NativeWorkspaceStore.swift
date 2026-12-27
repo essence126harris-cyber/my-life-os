@@ -244,6 +244,7 @@ enum NativeWorkspaceSection: String, CaseIterable, Identifiable {
     case tasks
     case notes
     case roadmap
+    case importReview
 
     var id: String { rawValue }
     var title: String {
@@ -252,6 +253,7 @@ enum NativeWorkspaceSection: String, CaseIterable, Identifiable {
         case .tasks: "Tasks"
         case .notes: "Notes"
         case .roadmap: "Workspace"
+        case .importReview: "Import review"
         }
     }
     var symbol: String {
@@ -260,6 +262,7 @@ enum NativeWorkspaceSection: String, CaseIterable, Identifiable {
         case .tasks: "checklist"
         case .notes: "note.text"
         case .roadmap: "square.stack.3d.up"
+        case .importReview: "doc.text.magnifyingglass"
         }
     }
 }
