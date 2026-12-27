@@ -15,7 +15,10 @@ private enum LifePalette {
 struct ContentView: View {
     @State private var selection: NativeWorkspaceSection? = .overview
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
-    @StateObject private var workspace = NativeWorkspaceStore()
+    @State private var workspace = NativeWorkspaceStore()
+    @StateObject private var authentication = NativeAuthenticationFactory.makeDevelopmentController()
+    @StateObject private var syncCoordinator = NativeWorkspaceSyncCoordinator()
+    @State private var activeSubject: String?
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -44,6 +47,35 @@ struct ContentView: View {
         .navigationSplitViewStyle(.balanced)
         .tint(LifePalette.bronze)
         .preferredColorScheme(.dark)
+        .task {
+            authentication.startObservingAuthChanges()
+            await authentication.restoreSession()
+            applyAuthenticationState(authentication.state)
+        }
+        .onReceive(authentication.$state) { state in
+            applyAuthenticationState(state)
+        }
+    }
+
+    private func applyAuthenticationState(_ state: NativeAuthState) {
+        switch state {
+        case .signedIn(let account):
+            guard activeSubject != account.userID else { return }
+            guard UUID(uuidString: account.userID) != nil else {
+                activeSubject = nil
+                workspace = NativeWorkspaceStore(namespace: .account(subject: ""))
+                return
+            }
+            activeSubject = account.userID
+            workspace = NativeWorkspaceStore(namespace: .account(subject: account.userID))
+            Task { await syncCoordinator.synchronize(accountID: account.userID, store: workspace) }
+        case .signedOut, .unavailable:
+            guard activeSubject != nil else { return }
+            activeSubject = nil
+            workspace = NativeWorkspaceStore()
+        case .awaitingProvider:
+            break
+        }
     }
 }
 
