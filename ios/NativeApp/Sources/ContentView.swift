@@ -13,10 +13,15 @@ private enum LifePalette {
 
 struct ContentView: View {
     @State private var selection: NativeWorkspaceSection? = .overview
+    @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    @State private var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
     @StateObject private var workspace = NativeWorkspaceStore()
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(
+            columnVisibility: $columnVisibility,
+            preferredCompactColumn: $preferredCompactColumn
+        ) {
             List(NativeWorkspaceSection.allCases, selection: $selection) { section in
                 Label(section.title, systemImage: section.symbol)
                     .tag(section as NativeWorkspaceSection?)
@@ -25,6 +30,8 @@ struct ContentView: View {
             .scrollContentBackground(.hidden)
             .background(LifePalette.ink)
             .navigationTitle("MY LIFE OS")
+            .navigationSplitViewColumnWidth(min: 210, ideal: 250)
+            .accessibilityIdentifier("workspace.sidebar")
         } detail: {
             Group {
                 switch selection ?? .overview {
@@ -37,6 +44,7 @@ struct ContentView: View {
             .environmentObject(workspace)
             .background(LifePalette.ink.ignoresSafeArea())
         }
+        .navigationSplitViewStyle(.balanced)
         .tint(LifePalette.bronze)
         .preferredColorScheme(.dark)
     }
