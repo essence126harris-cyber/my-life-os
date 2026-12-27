@@ -122,13 +122,16 @@ public final class SupabaseNativeWorkspaceRepository: NativeWorkspaceRepository,
     }
 
     public func fetch(userID: UUID) async throws -> NativeWorkspaceRevision {
-        let row: WorkspaceRow = try await client
+        let rows: [WorkspaceRow] = try await client
             .from("workspaces")
             .select("data,revision,updated_at")
             .eq("user_id", value: userID.uuidString)
-            .single()
+            .limit(1)
             .execute()
             .value
+        guard let row = rows.first else {
+            throw NativeWorkspaceRepositoryError.workspaceNotFound
+        }
 
         let snapshot = try decodeSnapshot(row.data)
         return NativeWorkspaceRevision(revision: row.revision, updatedAt: row.updatedAt, snapshot: snapshot)
@@ -143,12 +146,14 @@ public final class SupabaseNativeWorkspaceRepository: NativeWorkspaceRepository,
             pData: try NativeJSONValue.object(from: snapshot),
             pExpectedRevision: expectedRevision
         )
-        let response: [SaveWorkspaceResult] = try await client
+        let response = try await client
             .rpc("save_workspace", params: parameters)
             .execute()
-            .value
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let savedRows = try decoder.decode([SaveWorkspaceResult].self, from: response.data)
 
-        guard let saved = response.first else {
+        guard let saved = savedRows.first else {
             throw NativeWorkspaceRepositoryError.unexpectedSaveResponse
         }
         let savedSnapshot = try decodeSnapshot(saved.savedData)
