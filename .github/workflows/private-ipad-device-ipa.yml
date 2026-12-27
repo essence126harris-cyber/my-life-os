@@ -2,6 +2,9 @@ name: Private iPad device IPA (unsigned for local signing)
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - native-ipad-private-build
 
 permissions:
   contents: read
