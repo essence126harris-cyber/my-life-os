@@ -1,0 +1,49 @@
+name: Native SwiftUI iPad build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - native-ipad-private-build
+    paths:
+      - "ios/NativeApp/**"
+      - "ios/NativeScaffold/**"
+      - "ios/NativeScaffoldTests/**"
+      - "Package.swift"
+      - "scripts/build-native-ipad.sh"
+      - ".github/workflows/native-ipad-build.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-ipad-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native-ipad:
+    name: Build native SwiftUI app
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Apple toolchain
+        run: |
+          xcodebuild -version
+          xcode-select -p
+          swift --version
+
+      - name: Build and test native app
+        run: |
+          chmod +x scripts/build-native-ipad.sh
+          ./scripts/build-native-ipad.sh
+
+      - name: Upload simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-life-os-native-ipad-simulator
+          path: artifacts/My-Life-OS-Native-iPad-Simulator.zip
+          if-no-files-found: error
+          retention-days: 7
