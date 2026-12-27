@@ -89,3 +89,72 @@ final class NativeWorkspaceStoreNamespaceTests: XCTestCase {
         XCTAssertEqual(preserved?.map(\.title), ["Private legacy task"])
     }
 }
+
+
+private struct NativeAuthTestProvider: NativeAuthentication {
+    let restoredAccount: NativeAccount?
+    let signedInAccount: NativeAccount?
+    let restoreFails: Bool
+
+    func restoreSession() async throws -> NativeAccount? {
+        if restoreFails { throw NativeAuthError.sessionExpired }
+        return restoredAccount
+    }
+
+    func signIn(using provider: NativeAuthProvider) async throws -> NativeAccount {
+        guard let signedInAccount else { throw NativeAuthError.providerNotConfigured(provider) }
+        return signedInAccount
+    }
+
+    func signIn(provider: NativeAuthProvider, idToken: String, nonce: String?) async throws -> NativeAccount {
+        try await signIn(using: provider)
+    }
+
+    func signOut() async throws {}
+}
+
+@MainActor
+final class NativeAuthenticationControllerTests: XCTestCase {
+    func testRestoreWithNoSessionRemainsSignedOut() async {
+        let controller = NativeAuthenticationController(
+            provider: NativeAuthTestProvider(restoredAccount: nil, signedInAccount: nil, restoreFails: false)
+        )
+        await controller.restoreSession()
+        XCTAssertEqual(controller.state, .signedOut)
+        XCTAssertFalse(controller.isBusy)
+    }
+
+    func testRestoreFailureFailsClosedToSignedOut() async {
+        let controller = NativeAuthenticationController(
+            provider: NativeAuthTestProvider(restoredAccount: nil, signedInAccount: nil, restoreFails: true)
+        )
+        await controller.restoreSession()
+        XCTAssertEqual(controller.state, .signedOut)
+    }
+
+    func testSuccessfulSignInRequiresStableNonemptySubject() async {
+        let account = NativeAccount(userID: "stable-subject-123", email: "private@example.com")
+        let controller = NativeAuthenticationController(
+            provider: NativeAuthTestProvider(restoredAccount: nil, signedInAccount: account, restoreFails: false)
+        )
+        await controller.signIn(using: .apple)
+        XCTAssertEqual(controller.state, .signedIn(account))
+    }
+
+    func testUnconfiguredSignInNeverPretendsToAuthenticate() async {
+        let controller = NativeAuthenticationController()
+        await controller.signIn(using: .google)
+        XCTAssertEqual(controller.state, .unavailable(reason: "Native sign-in is not configured yet."))
+    }
+
+    func testSignOutClearsLocalSignedInState() async {
+        let account = NativeAccount(userID: "stable-subject-123")
+        let controller = NativeAuthenticationController(
+            provider: NativeAuthTestProvider(restoredAccount: account, signedInAccount: account, restoreFails: false)
+        )
+        await controller.restoreSession()
+        XCTAssertEqual(controller.state, .signedIn(account))
+        await controller.signOut()
+        XCTAssertEqual(controller.state, .signedOut)
+    }
+}
