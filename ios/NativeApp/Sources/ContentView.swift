@@ -1,6 +1,16 @@
 import MyLifeOSNative
 import SwiftUI
 
+private enum LifePalette {
+    static let ink = Color(red: 0.055, green: 0.047, blue: 0.050)
+    static let panel = Color(red: 0.105, green: 0.087, blue: 0.086)
+    static let panelRaised = Color(red: 0.145, green: 0.116, blue: 0.112)
+    static let bronze = Color(red: 0.73, green: 0.56, blue: 0.37)
+    static let rose = Color(red: 0.72, green: 0.43, blue: 0.48)
+    static let cream = Color(red: 0.94, green: 0.89, blue: 0.82)
+    static let muted = Color(red: 0.66, green: 0.61, blue: 0.57)
+}
+
 struct ContentView: View {
     @State private var selection: NativeWorkspaceSection? = .overview
     @StateObject private var workspace = NativeWorkspaceStore()
@@ -10,87 +20,261 @@ struct ContentView: View {
             List(NativeWorkspaceSection.allCases, selection: $selection) { section in
                 Label(section.title, systemImage: section.symbol)
                     .tag(section as NativeWorkspaceSection?)
+                    .listRowBackground(selection == section ? LifePalette.panelRaised : .clear)
             }
-            .navigationTitle("My Life OS")
-            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .background(LifePalette.ink)
+            .navigationTitle("MY LIFE OS")
         } detail: {
             Group {
                 switch selection ?? .overview {
-                case .overview:
-                    TodayView()
-                case .tasks:
-                    TasksView()
-                case .notes:
-                    NotesView()
-                case .roadmap:
-                    WorkspaceRoadmapView()
+                case .overview: TodayView()
+                case .tasks: TasksView()
+                case .notes: NotesView()
+                case .roadmap: WorkspaceRoadmapView()
                 }
             }
             .environmentObject(workspace)
+            .background(LifePalette.ink.ignoresSafeArea())
         }
-        .tint(Color(red: 0.42, green: 0.26, blue: 0.58))
+        .tint(LifePalette.bronze)
+        .preferredColorScheme(.dark)
     }
 }
 
 private struct TodayView: View {
     @EnvironmentObject private var workspace: NativeWorkspaceStore
+    private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+
+    private var outstandingTasks: [NativeTask] { workspace.tasks.filter { !$0.isComplete } }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                    Text("A little more organized.")
-                        .font(.largeTitle.bold())
-                    Text("Your private native workspace starts here.")
-                        .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 22) {
+                header
+                HStack(spacing: 12) {
+                    MetricTile(title: "OPEN TASKS", value: "\(outstandingTasks.count)", symbol: "checklist", accent: LifePalette.bronze)
+                    MetricTile(title: "NOTES SAVED", value: "\(workspace.notes.count)", symbol: "note.text", accent: LifePalette.rose)
+                    MetricTile(title: "COMPLETED", value: "\(workspace.tasks.filter(\.isComplete).count)", symbol: "checkmark.seal", accent: LifePalette.cream)
                 }
 
-                HStack(spacing: 16) {
-                    SummaryCard(title: "Tasks", value: "\(workspace.tasks.filter { !$0.isComplete }.count)", symbol: "checklist")
-                    SummaryCard(title: "Notes", value: "\(workspace.notes.count)", symbol: "note.text")
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
+                    prioritiesCard
+                    scheduleCard
+                    calendarCard
+                    habitsCard
+                    moneyCard
+                    wellnessCard
                 }
 
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("Quick start")
-                        .font(.title2.bold())
-                    Label("Add tasks and notes from the sidebar.", systemImage: "arrow.turn.down.right")
-                        .foregroundStyle(.secondary)
-                    Label("Your entries stay on this device in this development build.", systemImage: "iphone.and.arrow.forward")
-                        .foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    Image(systemName: "sparkles")
+                        .foregroundStyle(LifePalette.bronze)
+                    Text("Small steps still move your whole life forward.")
+                        .font(.system(.subheadline, design: .serif).italic())
+                        .foregroundStyle(LifePalette.cream)
+                    Spacer()
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20))
-
-                Label("Backend disconnected", systemImage: "lock.shield")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                .padding(18)
+                .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
             }
-            .padding(28)
-            .frame(maxWidth: 860, alignment: .leading)
+            .padding(26)
+            .frame(maxWidth: 1120, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
+        .background(LifePalette.ink)
         .navigationTitle("Today")
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()).uppercased())
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .tracking(2.2)
+                    .foregroundStyle(LifePalette.bronze)
+                Spacer()
+                Image(systemName: "sun.max.fill")
+                    .foregroundStyle(LifePalette.bronze)
+            }
+            Text("Make room for\nwhat matters.")
+                .font(.system(size: 38, weight: .regular, design: .serif))
+                .foregroundStyle(LifePalette.cream)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Your day, thoughtfully in order.")
+                .font(.subheadline)
+                .foregroundStyle(LifePalette.muted)
+        }
+        .padding(.vertical, 8)
+    }
+
+    private var prioritiesCard: some View {
+        DashboardCard(title: "TOP PRIORITIES", subtitle: "Your next three moves", symbol: "flag") {
+            if outstandingTasks.isEmpty {
+                Text("Add a task to start shaping your day.")
+                    .font(.subheadline)
+                    .foregroundStyle(LifePalette.muted)
+            } else {
+                ForEach(Array(outstandingTasks.prefix(3))) { task in
+                    Button { workspace.toggleTask(task) } label: {
+                        HStack(alignment: .top, spacing: 9) {
+                            Image(systemName: "circle")
+                                .foregroundStyle(LifePalette.bronze)
+                            Text(task.title)
+                                .font(.subheadline)
+                                .foregroundStyle(LifePalette.cream)
+                                .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var scheduleCard: some View {
+        DashboardCard(title: "DAILY FLOW", subtitle: "A gentle outline", symbol: "clock") {
+            ScheduleLine(time: "6:30", title: "Morning reset")
+            ScheduleLine(time: "8–4", title: "Work")
+            ScheduleLine(time: "Evening", title: "Personal time")
+            Text("Edit your schedule in a future Planner update.")
+                .font(.caption2)
+                .foregroundStyle(LifePalette.muted)
+        }
+    }
+
+    private var calendarCard: some View {
+        DashboardCard(title: "THIS MONTH", subtitle: Date.now.formatted(.dateTime.month(.wide).year()), symbol: "calendar") {
+            let days = calendarDays
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 7) {
+                ForEach(["S","M","T","W","T","F","S"], id: \.self + UUID().uuidString) { day in
+                    Text(day).font(.caption2.weight(.semibold)).foregroundStyle(LifePalette.muted)
+                }
+                ForEach(Array(days.enumerated()), id: \.offset) { _, day in
+                    Text(day.map(String.init) ?? "")
+                        .font(.caption)
+                        .frame(maxWidth: .infinity, minHeight: 25)
+                        .background(day == Calendar.current.component(.day, from: .now) ? LifePalette.bronze : .clear, in: Circle())
+                        .foregroundStyle(day == Calendar.current.component(.day, from: .now) ? LifePalette.ink : LifePalette.cream)
+                }
+            }
+        }
+    }
+
+    private var habitsCard: some View {
+        DashboardCard(title: "HABIT CHECK-IN", subtitle: "Build consistency, one day at a time", symbol: "leaf") {
+            HabitLine(title: "Move your body", symbol: "figure.run")
+            HabitLine(title: "Drink your water", symbol: "drop")
+            HabitLine(title: "Plan tomorrow", symbol: "pencil.line")
+            Text("Habit tracking controls are coming in the next feature pass.")
+                .font(.caption2)
+                .foregroundStyle(LifePalette.muted)
+        }
+    }
+
+    private var moneyCard: some View {
+        DashboardCard(title: "MONEY MOMENT", subtitle: "Your financial overview", symbol: "chart.line.uptrend.xyaxis") {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text("$50").font(.system(size: 30, weight: .medium, design: .serif)).foregroundStyle(LifePalette.cream)
+                Text("weekly savings goal").font(.caption).foregroundStyle(LifePalette.muted)
+            }
+            ProgressView(value: 0)
+                .tint(LifePalette.bronze)
+            Text("Connect your savings tracker to show live progress.")
+                .font(.caption2)
+                .foregroundStyle(LifePalette.muted)
+        }
+    }
+
+    private var wellnessCard: some View {
+        DashboardCard(title: "WELLNESS", subtitle: "A little care counts", symbol: "heart") {
+            HabitLine(title: "Water tracker", symbol: "drop.fill")
+            HabitLine(title: "Running progress", symbol: "figure.run")
+            Text("Your personal trackers will be connected here.")
+                .font(.caption2)
+                .foregroundStyle(LifePalette.muted)
+        }
+    }
+
+    private var calendarDays: [Int?] {
+        let calendar = Calendar.current
+        let components = calendar.dateComponents([.year, .month], from: .now)
+        guard let first = calendar.date(from: components),
+              let range = calendar.range(of: .day, in: .month, for: first) else { return [] }
+        let offset = calendar.component(.weekday, from: first) - 1
+        return Array(repeating: nil, count: offset) + range.map { Optional($0) }
     }
 }
 
-private struct SummaryCard: View {
+private struct MetricTile: View {
     let title: String
     let value: String
     let symbol: String
+    let accent: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(.tint)
-            Text(value).font(.system(size: 32, weight: .bold, design: .rounded))
-            Text(title).font(.subheadline).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 9) {
+            Image(systemName: symbol).foregroundStyle(accent)
+            Text(value).font(.system(size: 27, weight: .medium, design: .serif)).foregroundStyle(LifePalette.cream)
+            Text(title).font(.system(size: 9, weight: .bold, design: .rounded)).tracking(1.2).foregroundStyle(LifePalette.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 20))
+        .padding(15)
+        .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+private struct DashboardCard<Content: View>: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.system(size: 10, weight: .bold, design: .rounded)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+                    Text(subtitle).font(.caption).foregroundStyle(LifePalette.muted)
+                }
+                Spacer()
+                Image(systemName: symbol).foregroundStyle(LifePalette.rose)
+            }
+            content
+        }
+        .padding(17)
+        .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
+        .background(
+            RoundedRectangle(cornerRadius: 18)
+                .fill(LifePalette.panel)
+                .overlay(alignment: .topTrailing) {
+                    Circle().fill(LifePalette.rose.opacity(0.06)).frame(width: 100, height: 100).blur(radius: 25).offset(x: 25, y: -25)
+                }
+        )
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(LifePalette.bronze.opacity(0.18), lineWidth: 1))
+    }
+}
+
+private struct ScheduleLine: View {
+    let time: String
+    let title: String
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(time).font(.caption.weight(.semibold)).foregroundStyle(LifePalette.bronze).frame(width: 55, alignment: .leading)
+            Text(title).font(.subheadline).foregroundStyle(LifePalette.cream)
+        }
+    }
+}
+
+private struct HabitLine: View {
+    let title: String
+    let symbol: String
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: symbol).foregroundStyle(LifePalette.rose).frame(width: 18)
+            Text(title).font(.subheadline).foregroundStyle(LifePalette.cream)
+        }
     }
 }
 
@@ -102,32 +286,23 @@ private struct TasksView: View {
         List {
             Section("Add a task") {
                 HStack {
-                    TextField("What needs doing?", text: $title)
-                        .onSubmit(addTask)
-                    Button(action: addTask) {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.title2)
-                    }
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityLabel("Add task")
+                    TextField("What needs doing?", text: $title).onSubmit(addTask)
+                    Button(action: addTask) { Image(systemName: "plus.circle.fill").font(.title2) }
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityLabel("Add task")
                 }
             }
-
             Section("Your tasks") {
                 if workspace.tasks.isEmpty {
                     EmptyStateView(title: "No tasks yet", symbol: "checklist", message: "Add a task above to get started.")
                 } else {
                     ForEach(workspace.tasks) { task in
-                        Button {
-                            workspace.toggleTask(task)
-                        } label: {
+                        Button { workspace.toggleTask(task) } label: {
                             Label {
-                                Text(task.title)
-                                    .strikethrough(task.isComplete)
-                                    .foregroundStyle(task.isComplete ? .secondary : .primary)
+                                Text(task.title).strikethrough(task.isComplete).foregroundStyle(task.isComplete ? .secondary : .primary)
                             } icon: {
                                 Image(systemName: task.isComplete ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(task.isComplete ? .green : .secondary)
+                                    .foregroundStyle(task.isComplete ? .green : LifePalette.bronze)
                             }
                         }
                         .buttonStyle(.plain)
@@ -136,6 +311,8 @@ private struct TasksView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(LifePalette.ink)
         .navigationTitle("Tasks")
     }
 
@@ -152,17 +329,13 @@ private struct NotesView: View {
     var body: some View {
         List {
             Section("New note") {
-                TextField("Write a thought or reminder…", text: $draft, axis: .vertical)
-                    .lineLimit(2...5)
+                TextField("Write a thought or reminder…", text: $draft, axis: .vertical).lineLimit(2...5)
                 Button {
                     workspace.addNote(draft)
                     draft = ""
-                } label: {
-                    Label("Save note", systemImage: "square.and.arrow.down")
-                }
+                } label: { Label("Save note", systemImage: "square.and.arrow.down") }
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-
             Section("Your notes") {
                 if workspace.notes.isEmpty {
                     EmptyStateView(title: "No notes yet", symbol: "note.text", message: "Your notes will be stored on this device.")
@@ -171,8 +344,7 @@ private struct NotesView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(note.text)
                             Text(note.createdAt.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 4)
                     }
@@ -180,6 +352,8 @@ private struct NotesView: View {
                 }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(LifePalette.ink)
         .navigationTitle("Notes")
     }
 }
@@ -200,21 +374,18 @@ private struct WorkspaceRoadmapView: View {
                     Label {
                         VStack(alignment: .leading) {
                             Text(section.name)
-                            Text("Not migrated yet")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            Text("Next native feature pass").font(.caption).foregroundStyle(.secondary)
                         }
-                    } icon: {
-                        Image(systemName: section.symbol)
-                    }
+                    } icon: { Image(systemName: section.symbol) }
                 }
             }
             Section {
-                Label("No production account or workspace is connected.", systemImage: "lock.shield")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Label("Cloud account sync is not connected in this development build.", systemImage: "lock.shield")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(LifePalette.ink)
         .navigationTitle("Workspace")
     }
 }
@@ -232,9 +403,7 @@ private struct EmptyStateView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: symbol)
-                .font(.title2)
-                .foregroundStyle(.secondary)
+            Image(systemName: symbol).font(.title2).foregroundStyle(.secondary)
             Text(title).font(.headline)
             Text(message).font(.subheadline).foregroundStyle(.secondary)
         }
