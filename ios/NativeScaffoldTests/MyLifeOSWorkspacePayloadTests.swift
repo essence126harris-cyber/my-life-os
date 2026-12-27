@@ -116,14 +116,12 @@ final class MyLifeOSWorkspacePayloadTests: XCTestCase {
         let payload = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: json)
         let review = MyLifeOSWorkspaceImportReview(payload: payload)
 
-        XCTAssertEqual(Set(review.fields.map(\.key)),
-                       MyLifeOSWorkspacePayload.sourceAuditedKeys.union(["futureFeature"]))
-        XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.recordCount, 2)
-        XCTAssertNil(review.fields.first(where: { $0.key == "savings" })?.recordCount)
-        XCTAssertEqual(review.fields.first(where: { $0.key == "savings" })?.valueType, "Number")
-        XCTAssertEqual(review.fields.first(where: { $0.key == "futureFeature" })?.kind, .unknown)
-        XCTAssertEqual(review.fields.first(where: { $0.key == "futureFeature" })?.sourceJSON, #"{"enabled":true}"#)
-        XCTAssertEqual(review.missingFieldCount, MyLifeOSWorkspacePayload.sourceAuditedKeys.count - 4)
+        XCTAssertEqual(Set(review.fields.map(\\.key)), Set(payload.fields.keys))
+        XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.itemCount, 2)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "savings" })?.kind, "Number")
+        XCTAssertNil(review.fields.first(where: { $0.key == "savings" })?.itemCount)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "futureFeature" })?.nativeArea, "Retain verbatim · not yet mapped")
+        XCTAssertEqual(review.missingAuditedKeys, MyLifeOSWorkspacePayload.sourceAuditedKeys.subtracting(payload.fields.keys))
         XCTAssertEqual(payload.fields["savings"], .number(125.5))
     }
 
