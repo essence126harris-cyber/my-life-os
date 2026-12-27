@@ -42,6 +42,8 @@ struct ContentView: View {
                 }
             }
             .environmentObject(workspace)
+            .environmentObject(syncCoordinator)
+            .environmentObject(authentication)
             .background(LifePalette.ink.ignoresSafeArea())
         }
         .navigationSplitViewStyle(.balanced)
@@ -582,6 +584,8 @@ private struct RecoveryBackupDocument: FileDocument {
 
 private struct WorkspaceRoadmapView: View {
     @EnvironmentObject private var workspace: NativeWorkspaceStore
+    @EnvironmentObject private var syncCoordinator: NativeWorkspaceSyncCoordinator
+    @EnvironmentObject private var authentication: NativeAuthenticationController
     @State private var backupDocument: RecoveryBackupDocument?
     @State private var showingExporter = false
     @State private var showingImporter = false
@@ -589,6 +593,7 @@ private struct WorkspaceRoadmapView: View {
     @State private var importedData: Data?
     @State private var statusMessage = ""
     @State private var showingStatus = false
+    @State private var showingUploadApproval = false
 
     private let sections = [
         WorkspaceArea(name: "Habits and wellness", symbol: "heart.text.square"),
@@ -621,9 +626,24 @@ private struct WorkspaceRoadmapView: View {
                     Button("Confirm restore", role: .destructive) { showingRestoreConfirmation = true }
                 }
             }
-            Section {
-                Label("Cloud account sync is not connected in this development build.", systemImage: "lock.shield")
+            Section("Account & cloud sync") {
+                Text(syncStatusDescription)
                     .font(.footnote).foregroundStyle(.secondary)
+                Button("Check cloud workspace") {
+                    if case .signedIn(let account) = authentication.state {
+                        Task { await syncCoordinator.synchronize(accountID: account.userID, store: workspace) }
+                    }
+                }
+                .disabled(!isAuthenticated)
+                if syncCoordinator.status == .localUploadNeedsApproval, case .signedIn(let account) = authentication.state {
+                    Button("Approve first cloud backup", role: .none) { showingUploadApproval = true }
+                        .confirmationDialog("Upload this device's records as the first cloud backup?", isPresented: $showingUploadApproval) {
+                            Button("Upload my local records") {
+                                Task { await syncCoordinator.uploadLocalAfterApproval(accountID: account.userID, store: workspace) }
+                            }
+                            Button("Cancel", role: .cancel) {}
+                        }
+                }
             }
         }
         .scrollContentBackground(.hidden)
@@ -649,6 +669,29 @@ private struct WorkspaceRoadmapView: View {
         .alert("Backup & recovery", isPresented: $showingStatus) {
             Button("OK", role: .cancel) {}
         } message: { Text(statusMessage) }
+        .onChange(of: syncCoordinator.status) { _, newStatus in
+            if newStatus == .restored { showStatus("Your cloud workspace was restored to this device.") }
+            if case .unavailable(let reason) = newStatus { showStatus(reason) }
+        }
+    }
+
+    private var isAuthenticated: Bool {
+        if case .signedIn = authentication.state { return true }
+        return false
+    }
+
+    private var syncStatusDescription: String {
+        switch syncCoordinator.status {
+        case .idle: "Cloud sync has not started."
+        case .checking: "Checking your private cloud workspace…"
+        case .current: "Cloud workspace is up to date."
+        case .restored: "Cloud workspace restored to this device."
+        case .localUploadNeedsApproval: "Local records are ready for an initial upload. Nothing has been uploaded yet."
+        case .firstSyncNeedsReview: "Both this device and the cloud have records. Review is required before choosing either copy."
+        case .conflictNeedsReview: "A revision conflict needs review. Neither copy was overwritten."
+        case .noRemoteData: "No cloud records were found."
+        case .unavailable(let reason): reason
+        }
     }
 
     private func exportBackup() {
