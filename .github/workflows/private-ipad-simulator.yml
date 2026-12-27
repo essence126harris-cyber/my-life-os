@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   ios-simulator:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - name: Check out private app source
