@@ -14,10 +14,15 @@ private enum LifePalette {
 struct ContentView: View {
     @State private var selection: NativeWorkspaceSection? = .overview
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
+    // Start compact layouts at the section list; regular iPad layouts retain the split view.
+    @State private var preferredCompactColumn: NavigationSplitViewColumn = .sidebar
     @StateObject private var workspace = NativeWorkspaceStore()
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+        NavigationSplitView(
+            columnVisibility: $columnVisibility,
+            preferredCompactColumn: $preferredCompactColumn
+        ) {
             List(NativeWorkspaceSection.allCases, selection: $selection) { section in
                 Label(section.title, systemImage: section.symbol)
                     .tag(section as NativeWorkspaceSection?)
