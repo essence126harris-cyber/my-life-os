@@ -1,3 +1,4 @@
+import { isOwnedMediaPath, isSupportedImagePayload, isWorkspaceData } from './input-validation';
 import { router, json, error, requireAuth, db, storage, ai } from '@appdeploy/sdk';
 
 const VIRGO_HOROSCOPE_ID = 'virgo-monthly';
@@ -78,7 +79,7 @@ export const handler = router({
   }],
   'PUT /api/workspace': [requireAuth(), async ({ user, body }) => {
     const payload = body as { data?: unknown };
-    if (!payload.data || typeof payload.data !== 'object' || Array.isArray(payload.data)) {
+    if (!isWorkspaceData(payload.data)) {
       return error('A workspace data object is required.', 400);
     }
     let serialized: string;
@@ -94,13 +95,11 @@ export const handler = router({
   }],
   'POST /api/media': [requireAuth(), async ({ user, body }) => {
     const payload = body as { content?: unknown; contentType?: unknown };
-    if (typeof payload?.content !== 'string' || !payload.content ||
-        typeof payload.contentType !== 'string' || !allowedTypes.has(payload.contentType)) {
-      return error('A supported image file is required.', 400);
+    if (typeof payload?.content === 'string' && payload.content.length > MAX_IMAGE_BYTES) {
+      return error('Image is too large. Choose a smaller image.', 413);
     }
-    if (payload.content.length > MAX_IMAGE_BYTES) return error('Image is too large. Choose a smaller image.', 413);
-    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(payload.content) || payload.content.length % 4 !== 0) {
-      return error('Image content must be valid base64 data.', 400);
+    if (!isSupportedImagePayload(payload?.content, payload?.contentType, MAX_IMAGE_BYTES)) {
+      return error('A supported image file with valid base64 content is required.', 400);
     }
     const extension = payload.contentType === 'image/png' ? 'png' : payload.contentType === 'image/webp' ? 'webp' : 'jpg';
     const path = 'scrapbook/' + user!.userId + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 9) + '.' + extension;
@@ -113,14 +112,14 @@ export const handler = router({
   'POST /api/media/urls': [requireAuth(), async ({ user, body }) => {
     const payload = body as { paths?: string[] };
     const prefix = 'scrapbook/' + user!.userId + '/';
-    if (!Array.isArray(payload?.paths) || payload.paths.length > 30 || payload.paths.some(path => typeof path !== 'string' || !path.startsWith(prefix) || path.includes('..'))) return error('Invalid scrapbook image paths.', 400);
+    if (!Array.isArray(payload?.paths) || payload.paths.length > 30 || payload.paths.some(path => !isOwnedMediaPath(path, user!.userId))) return error('Invalid scrapbook image paths.', 400);
     const urls = await storage.url(payload.paths);
     return json({ urls });
   }],
   'POST /api/media/delete': [requireAuth(), async ({ user, body }) => {
     const payload = body as { path?: string };
     const prefix = 'scrapbook/' + user!.userId + '/';
-    if (!payload?.path || !payload.path.startsWith(prefix) || payload.path.includes('..')) return error('Invalid scrapbook image path.', 400);
+    if (!isOwnedMediaPath(payload?.path, user!.userId)) return error('Invalid scrapbook image path.', 400);
     const [deleted] = await storage.delete([payload.path]);
     return deleted ? json({ ok: true }) : error('The image could not be removed.', 500);
   }],
