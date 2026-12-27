@@ -116,7 +116,7 @@ struct ContentView: View {
 
 private struct TodayView: View {
     @EnvironmentObject private var workspace: NativeWorkspaceStore
-    @State private var activeEditor: DashboardEditor?
+    @State private var activeEditor: DashboardEditor?\n    @State private var showingLegacyWorkspacePicker = false\n    @State private var legacyPayload: MyLifeOSWorkspacePayload?\n    @State private var legacyReviewError: String?
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
     private var outstandingTasks: [NativeTask] { workspace.tasks.filter { !$0.isComplete } }
@@ -157,6 +157,39 @@ private struct TodayView: View {
         }
         .background(LifePalette.ink)
         .navigationTitle("Today")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    showingLegacyWorkspacePicker = true
+                } label: {
+                    Label("Review legacy data", systemImage: "doc.text.magnifyingglass")
+                }
+            }
+        }
+        .fileImporter(isPresented: $showingLegacyWorkspacePicker, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
+            do {
+                guard let url = try result.get().first else { return }
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                let data = try Data(contentsOf: url)
+                guard data.count <= 10 * 1024 * 1024 else { throw LegacyReviewError.tooLarge }
+                legacyPayload = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: data)
+                legacyReviewError = nil
+            } catch {
+                legacyReviewError = "The selected JSON could not be reviewed. No workspace data was changed."
+            }
+        }
+        .sheet(item: $legacyPayload) { payload in
+            LegacyWorkspaceReviewScreen(payload: payload)
+        }
+        .alert("Legacy workspace review", isPresented: Binding(
+            get: { legacyReviewError != nil },
+            set: { if !$0 { legacyReviewError = nil } }
+        )) {
+            Button("OK", role: .cancel) { legacyReviewError = nil }
+        } message: {
+            Text(legacyReviewError ?? "")
+        }
         .sheet(item: $activeEditor) { editor in
             DashboardRecordEditor(editor: editor).environmentObject(workspace)
         }
@@ -770,5 +803,78 @@ private struct EmptyStateView: View {
             Text(message).font(.subheadline).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, minHeight: 120)
+    }
+}
+
+
+private enum LegacyReviewError: Error { case tooLarge }
+
+private struct LegacyWorkspaceReviewScreen: View {
+    let payload: MyLifeOSWorkspacePayload
+    @Environment(\\.dismiss) private var dismiss
+    private var review: MyLifeOSWorkspaceImportReview { MyLifeOSWorkspaceImportReview(payload: payload) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Import snapshot") {
+                    LabeledContent("Fields present", value: "\\(review.presentFieldCount)")
+                    LabeledContent("Audited fields missing", value: "\\(review.missingFieldCount)")
+                    LabeledContent("Unrecognized fields retained", value: "\\(review.unrecognizedKeys.count)")
+                    LabeledContent("Collection records", value: "\\(review.totalCollectionRecords)")
+                    Text("Read-only preview. Nothing is imported, merged, or uploaded from this screen.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Collections") {
+                    ForEach(review.collectionFields) { field in
+                        fieldRow(field)
+                    }
+                }
+                Section("Settings and scalar values") {
+                    ForEach(review.nonCollectionFields) { field in
+                        fieldRow(field)
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(LifePalette.ink)
+            .navigationTitle("Legacy data review")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Close") { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder
+    private func fieldRow(_ field: MyLifeOSWorkspaceImportReview.Field) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text(field.key).font(.subheadline.weight(.semibold))
+                Spacer()
+                Text(field.isPresent ? field.valueType : "Missing")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                Text(field.kind.rawValue.capitalized)
+                if let count = field.recordCount { Text("· \\(count) records") }
+                if field.kind == .unknown { Text("· preserved as unknown") }
+            }
+            .font(.caption2).foregroundStyle(.secondary)
+            if let sourceJSON = field.sourceJSON {
+                Text(sourceJSON)
+                    .font(.system(.caption2, design: .monospaced))
+                    .textSelection(.enabled)
+                    .foregroundStyle(LifePalette.cream)
+            } else {
+                Text("Not present in source payload; no default will be inserted.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+        .listRowBackground(LifePalette.panel)
     }
 }
