@@ -116,7 +116,7 @@ final class MyLifeOSWorkspacePayloadTests: XCTestCase {
         let payload = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: json)
         let review = MyLifeOSWorkspaceImportReview(payload: payload)
 
-        XCTAssertEqual(Set(review.fields.map(\\.key)),
+        XCTAssertEqual(Set(review.fields.map(\.key)),
                        MyLifeOSWorkspacePayload.sourceAuditedKeys.union(["futureFeature"]))
         XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.recordCount, 2)
         XCTAssertNil(review.fields.first(where: { $0.key == "savings" })?.recordCount)
@@ -159,7 +159,7 @@ final class MyLifeOSWorkspacePayloadTests: XCTestCase {
         """#.data(using: .utf8)!
         let payload = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: json)
         let review = MyLifeOSWorkspaceImportReview(payload: payload)
-        XCTAssertEqual(Set(review.fields.map(\\.key)), Set(payload.fields.keys))
+        XCTAssertEqual(Set(review.fields.map(\.key)), Set(payload.fields.keys))
         XCTAssertEqual(review.fields.count, payload.fields.count)
         XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.kind, "Array")
         XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.itemCount, 2)
