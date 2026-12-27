@@ -127,6 +127,46 @@ final class NativeWorkspaceStore: ObservableObject {
     }
 
     
+    func makeCloudSnapshot() -> NativeWorkspaceSnapshot {
+        NativeWorkspaceSnapshot(
+            tasks: tasks,
+            notes: notes,
+            schedule: schedule,
+            calendarEntries: calendarEntries,
+            bills: bills,
+            savings: savings,
+            wellness: wellness,
+            completedHabitIDs: completedHabitIDs,
+            habitDay: Self.dayStamp(for: .now)
+        )
+    }
+
+    /// Apply only after the sync policy has selected a restore action or the
+    /// user has explicitly approved it. This method never runs on sign-in alone.
+    func restoreCloudSnapshot(_ snapshot: NativeWorkspaceSnapshot) {
+        guard tasksKey != nil, notesKey != nil, habitsKey != nil,
+              scheduleKey != nil, calendarKey != nil, billsKey != nil,
+              savingsKey != nil, wellnessKey != nil else { return }
+        tasks = snapshot.tasks
+        notes = snapshot.notes
+        schedule = snapshot.schedule
+        calendarEntries = snapshot.calendarEntries
+        bills = snapshot.bills
+        savings = snapshot.savings
+        completedHabitIDs = snapshot.habitDay == Self.dayStamp(for: .now) ? snapshot.completedHabitIDs : []
+        wellness = snapshot.wellness?.day == Self.dayStamp(for: .now)
+            ? (snapshot.wellness ?? NativeWellnessRecord(day: Self.dayStamp(for: .now)))
+            : NativeWellnessRecord(day: Self.dayStamp(for: .now))
+        save(tasks, key: tasksKey)
+        save(notes, key: notesKey)
+        save(schedule, key: scheduleKey)
+        save(calendarEntries, key: calendarKey)
+        save(bills, key: billsKey)
+        save(savings, key: savingsKey)
+        save(NativeDailyHabitRecord(day: Self.dayStamp(for: .now), completedIDs: completedHabitIDs), key: habitsKey)
+        save(wellness, key: wellnessKey)
+    }
+
     func addScheduleItem(time: String, title: String) { let t=time.trimmingCharacters(in:.whitespacesAndNewlines), n=title.trimmingCharacters(in:.whitespacesAndNewlines); guard !t.isEmpty, !n.isEmpty, scheduleKey != nil else{return}; schedule.append(NativeScheduleItem(time:t,title:n)); schedule.sort{$0.time.localizedStandardCompare($1.time) == .orderedAscending}; save(schedule,key:scheduleKey) }
     func deleteScheduleItems(at offsets: IndexSet) { guard scheduleKey != nil else{return}; schedule.remove(atOffsets:offsets); save(schedule,key:scheduleKey) }
     func addCalendarEntry(date: Date, title: String, notes: String = "") { let n=title.trimmingCharacters(in:.whitespacesAndNewlines); guard !n.isEmpty, calendarKey != nil else{return}; calendarEntries.append(NativeCalendarEntry(date:date,title:n,notes:notes)); calendarEntries.sort{$0.date < $1.date}; save(calendarEntries,key:calendarKey) }
