@@ -25,6 +25,12 @@ public struct NativeNote: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
+public struct NativeScheduleItem: Identifiable, Codable, Equatable, Sendable { public var id: UUID; public var time: String; public var title: String; public init(id: UUID = UUID(), time: String, title: String) { self.id=id; self.time=time; self.title=title } }
+public struct NativeCalendarEntry: Identifiable, Codable, Equatable, Sendable { public var id: UUID; public var date: Date; public var title: String; public var notes: String; public init(id: UUID = UUID(), date: Date, title: String, notes: String = "") { self.id=id; self.date=date; self.title=title; self.notes=notes } }
+public struct NativeBill: Identifiable, Codable, Equatable, Sendable { public var id: UUID; public var title: String; public var amount: Decimal; public var dueDate: Date; public var isPaid: Bool; public init(id: UUID = UUID(), title: String, amount: Decimal, dueDate: Date, isPaid: Bool = false) { self.id=id; self.title=title; self.amount=amount; self.dueDate=dueDate; self.isPaid=isPaid } }
+public struct NativeSavingsRecord: Codable, Equatable, Sendable { public var goalName: String; public var targetAmount: Decimal; public var savedAmount: Decimal; public var weeklyContribution: Decimal; public init(goalName: String = "Savings goal", targetAmount: Decimal = 0, savedAmount: Decimal = 0, weeklyContribution: Decimal = 0) { self.goalName=goalName; self.targetAmount=targetAmount; self.savedAmount=savedAmount; self.weeklyContribution=weeklyContribution } }
+public struct NativeWellnessRecord: Codable, Equatable, Sendable { public var day: String; public var waterOunces: Int; public var runningMiles: Double; public init(day: String, waterOunces: Int = 0, runningMiles: Double = 0) { self.day=day; self.waterOunces=max(0,waterOunces); self.runningMiles=max(0,runningMiles) } }
+
 private struct NativeDailyHabitRecord: Codable {
     let day: String
     var completedIDs: Set<String>
@@ -37,15 +43,30 @@ final class NativeWorkspaceStore: ObservableObject {
     @Published private(set) var tasks: [NativeTask]
     @Published private(set) var notes: [NativeNote]
     @Published private(set) var completedHabitIDs: Set<String>
+    @Published private(set) var schedule: [NativeScheduleItem]
+    @Published private(set) var calendarEntries: [NativeCalendarEntry]
+    @Published private(set) var bills: [NativeBill]
+    @Published private(set) var savings: NativeSavingsRecord
+    @Published private(set) var wellness: NativeWellnessRecord
 
     private let defaults: UserDefaults
     private let tasksKey: String?
     private let notesKey: String?
     private let habitsKey: String?
+    private let scheduleKey: String?
+    private let calendarKey: String?
+    private let billsKey: String?
+    private let savingsKey: String?
+    private let wellnessKey: String?
 
     private static let legacyTasksKey = "native-dev.tasks.v1"
     private static let legacyNotesKey = "native-dev.notes.v1"
     private static let dailyHabitsKey = "native-dev.habits.daily.v1"
+    private static let scheduleStorageKey = "native-dev.schedule.v1"
+    private static let calendarStorageKey = "native-dev.calendar.v1"
+    private static let billsStorageKey = "native-dev.bills.v1"
+    private static let savingsStorageKey = "native-dev.savings.v1"
+    private static let wellnessStorageKey = "native-dev.wellness.v1"
 
     init(
         defaults: UserDefaults = .standard,
@@ -57,11 +78,22 @@ final class NativeWorkspaceStore: ObservableObject {
         tasksKey = try? namespace.storageKey(for: Self.legacyTasksKey)
         notesKey = try? namespace.storageKey(for: Self.legacyNotesKey)
         habitsKey = try? namespace.storageKey(for: Self.dailyHabitsKey)
+        scheduleKey = try? namespace.storageKey(for: Self.scheduleStorageKey)
+        calendarKey = try? namespace.storageKey(for: Self.calendarStorageKey)
+        billsKey = try? namespace.storageKey(for: Self.billsStorageKey)
+        savingsKey = try? namespace.storageKey(for: Self.savingsStorageKey)
+        wellnessKey = try? namespace.storageKey(for: Self.wellnessStorageKey)
         tasks = tasksKey.flatMap { Self.load([NativeTask].self, key: $0, from: defaults) } ?? []
         notes = notesKey.flatMap { Self.load([NativeNote].self, key: $0, from: defaults) } ?? []
         let today = Self.dayStamp(for: .now)
         let record = habitsKey.flatMap { Self.load(NativeDailyHabitRecord.self, key: $0, from: defaults) }
         completedHabitIDs = record?.day == today ? (record?.completedIDs ?? []) : []
+        schedule = scheduleKey.flatMap { Self.load([NativeScheduleItem].self, key: $0, from: defaults) } ?? []
+        calendarEntries = calendarKey.flatMap { Self.load([NativeCalendarEntry].self, key: $0, from: defaults) } ?? []
+        bills = billsKey.flatMap { Self.load([NativeBill].self, key: $0, from: defaults) } ?? []
+        savings = savingsKey.flatMap { Self.load(NativeSavingsRecord.self, key: $0, from: defaults) } ?? NativeSavingsRecord()
+        let savedWellness = wellnessKey.flatMap { Self.load(NativeWellnessRecord.self, key: $0, from: defaults) }
+        wellness = savedWellness?.day == today ? (savedWellness ?? NativeWellnessRecord(day: today)) : NativeWellnessRecord(day: today)
     }
 
     func addTask(_ title: String) {
@@ -93,6 +125,17 @@ final class NativeWorkspaceStore: ObservableObject {
         let record = NativeDailyHabitRecord(day: Self.dayStamp(for: .now), completedIDs: completedHabitIDs)
         save(record, key: habitsKey)
     }
+
+    
+    func addScheduleItem(time: String, title: String) { let t=time.trimmingCharacters(in:.whitespacesAndNewlines), n=title.trimmingCharacters(in:.whitespacesAndNewlines); guard !t.isEmpty, !n.isEmpty, scheduleKey != nil else{return}; schedule.append(NativeScheduleItem(time:t,title:n)); schedule.sort{$0.time.localizedStandardCompare($1.time) == .orderedAscending}; save(schedule,key:scheduleKey) }
+    func deleteScheduleItems(at offsets: IndexSet) { guard scheduleKey != nil else{return}; schedule.remove(atOffsets:offsets); save(schedule,key:scheduleKey) }
+    func addCalendarEntry(date: Date, title: String, notes: String = "") { let n=title.trimmingCharacters(in:.whitespacesAndNewlines); guard !n.isEmpty, calendarKey != nil else{return}; calendarEntries.append(NativeCalendarEntry(date:date,title:n,notes:notes)); calendarEntries.sort{$0.date < $1.date}; save(calendarEntries,key:calendarKey) }
+    func deleteCalendarEntries(at offsets: IndexSet) { guard calendarKey != nil else{return}; calendarEntries.remove(atOffsets:offsets); save(calendarEntries,key:calendarKey) }
+    func addBill(title: String, amount: Decimal, dueDate: Date) { let n=title.trimmingCharacters(in:.whitespacesAndNewlines); guard !n.isEmpty, amount >= 0, billsKey != nil else{return}; bills.append(NativeBill(title:n,amount:amount,dueDate:dueDate)); bills.sort{$0.dueDate < $1.dueDate}; save(bills,key:billsKey) }
+    func toggleBillPaid(_ bill: NativeBill) { guard billsKey != nil, let i=bills.firstIndex(where:{$0.id == bill.id}) else{return}; bills[i].isPaid.toggle(); save(bills,key:billsKey) }
+    func deleteBills(at offsets: IndexSet) { guard billsKey != nil else{return}; bills.remove(atOffsets:offsets); save(bills,key:billsKey) }
+    func updateSavings(_ record: NativeSavingsRecord) { guard savingsKey != nil, record.targetAmount >= 0, record.savedAmount >= 0, record.weeklyContribution >= 0 else{return}; savings=record; save(savings,key:savingsKey) }
+    func updateWellness(waterOunces: Int? = nil, runningMiles: Double? = nil) { guard wellnessKey != nil else{return}; if let waterOunces { wellness.waterOunces=max(0,waterOunces) }; if let runningMiles, runningMiles.isFinite { wellness.runningMiles=max(0,runningMiles) }; save(wellness,key:wellnessKey) }
 
     private static func dayStamp(for date: Date) -> String {
         let formatter = DateFormatter()
