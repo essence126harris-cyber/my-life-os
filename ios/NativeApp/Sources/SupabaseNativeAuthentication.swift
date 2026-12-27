@@ -82,14 +82,12 @@ public final class SupabaseNativeAuthentication: NativeAuthentication, @unchecke
 }
 
 
+/// AppDeploy has not published a supported native end-user session handoff.
+/// Keep the app fail-closed instead of accidentally signing into a separate
+/// Supabase identity that cannot access the legacy AppDeploy workspace.
 public enum NativeAuthenticationFactory {
     @MainActor
     public static func makeDevelopmentController() -> NativeAuthenticationController {
-        let provider: any NativeAuthentication =
-            SupabaseNativeAuthentication(
-                projectURL: NativeRuntimeConfiguration.supabaseURL,
-                publishableKey: NativeRuntimeConfiguration.supabasePublishableKey
-            ) ?? UnconfiguredNativeAuthentication()
-        return NativeAuthenticationController(provider: provider)
+        NativeAuthenticationController(provider: UnconfiguredNativeAuthentication())
     }
 }
