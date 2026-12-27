@@ -40,6 +40,34 @@ if [[ ! -d "$APP" ]]; then
   exit 1
 fi
 
+echo "== iPad Simulator launch smoke test =="
+command -v xcrun >/dev/null || { echo "ERROR: xcrun is required for simulator smoke testing." >&2; exit 1; }
+DEVICE_JSON="$(xcrun simctl list devices available --json)"
+DEVICE_UDID="$(python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data.get("devices",{}).values() for d in group if d.get("isAvailable") and d.get("name","").lower().startswith("ipad")]; print(devices[0]["udid"] if devices else "")' <<< "$DEVICE_JSON")"
+if [[ -z "$DEVICE_UDID" ]]; then
+  echo "ERROR: No available iPad Simulator device was found." >&2
+  xcrun simctl list devices available
+  exit 1
+fi
+echo "Simulator UDID: $DEVICE_UDID"
+xcrun simctl boot "$DEVICE_UDID" 2>/dev/null || true
+xcrun simctl bootstatus "$DEVICE_UDID" -b
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
+if [[ -z "$BUNDLE_ID" ]]; then
+  echo "ERROR: App bundle identifier is missing." >&2
+  exit 1
+fi
+xcrun simctl install "$DEVICE_UDID" "$APP"
+LAUNCH_OUTPUT="$(xcrun simctl launch "$DEVICE_UDID" "$BUNDLE_ID")"
+echo "$LAUNCH_OUTPUT"
+if [[ "$LAUNCH_OUTPUT" != *"pid"* ]]; then
+  echo "ERROR: Simulator did not report a launched app process." >&2
+  exit 1
+fi
+mkdir -p "$ROOT/artifacts"
+xcrun simctl io "$DEVICE_UDID" screenshot "$ROOT/artifacts/My-Life-OS-iPad-Smoke-Test.png"
+echo "SIMULATOR LAUNCH SUCCESS: $BUNDLE_ID on $DEVICE_UDID"
+
 mkdir -p "$ROOT/artifacts"
 ARCHIVE="$ROOT/artifacts/My-Life-OS-Native-iPad-Simulator.zip"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ARCHIVE"
