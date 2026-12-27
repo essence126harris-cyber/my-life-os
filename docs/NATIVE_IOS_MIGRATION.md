@@ -25,6 +25,16 @@ The current AppDeploy auth SDK documents:
 4. `api.*` calls automatically attach the bearer token after session restoration.
 5. The documented client contract does not specify a native iOS callback, Universal Link handler, ASWebAuthenticationSession integration, or native token handoff.
 
+## Responsive and PWA audit
+
+Verified in the current source snapshot:
+- The document viewport includes `viewport-fit=cover`, supporting safe-area-aware layouts.
+- The stylesheet contains responsive breakpoints at 900px, 640px, and 600px.
+- The app registers a service worker from `src/main.tsx`.
+- The existing automated test definitions cover mobile and desktop viewports, but do not define a dedicated tablet/iPad viewport test.
+
+This is a source audit only. It does not replace visual testing on a physical iPhone and iPad. The iPad-specific layout pass remains open.
+
 ## Native authentication decision
 
 Do not assume the browser redirect flow will work inside a WKWebView or a Capacitor wrapper. Before implementing native login, obtain a supported native callback/session contract from the authentication provider/platform. A native proof of concept must verify:
