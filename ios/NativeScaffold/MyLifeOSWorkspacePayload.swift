@@ -9,6 +9,7 @@ public enum MyLifeOSJSONValue: Codable, Equatable {
     case object([String: MyLifeOSJSONValue])
     case array([MyLifeOSJSONValue])
     case string(String)
+    case integer(Int64)
     case number(Double)
     case bool(Bool)
     case null
@@ -19,6 +20,10 @@ public enum MyLifeOSJSONValue: Codable, Equatable {
             self = .null
         } else if let value = try? container.decode(Bool.self) {
             self = .bool(value)
+        } else if let value = try? container.decode(Int64.self) {
+            // Preserve integral JSON values exactly; converting every number to
+            // Double can silently round integers above 2^53.
+            self = .integer(value)
         } else if let value = try? container.decode(Double.self) {
             self = .number(value)
         } else if let value = try? container.decode(String.self) {
@@ -41,6 +46,7 @@ public enum MyLifeOSJSONValue: Codable, Equatable {
         case .object(let value): try container.encode(value)
         case .array(let value): try container.encode(value)
         case .string(let value): try container.encode(value)
+        case .integer(let value): try container.encode(value)
         case .number(let value): try container.encode(value)
         case .bool(let value): try container.encode(value)
         case .null: try container.encodeNil()
