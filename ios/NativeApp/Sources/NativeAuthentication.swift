@@ -110,7 +110,7 @@ public final class NativeAuthenticationController: ObservableObject {
                 return
             }
             state = .signedIn(account)
-        } catch NativeAuthError.providerNotConfigured {
+        } catch NativeAuthError.providerNotConfigured(_) {
             state = .unavailable(reason: "Native sign-in is not configured yet.")
         } catch {
             // Do not expose provider error payloads, tokens, or callback data in UI.
