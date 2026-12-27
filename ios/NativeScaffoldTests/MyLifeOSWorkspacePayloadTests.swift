@@ -152,4 +152,22 @@ final class MyLifeOSWorkspacePayloadTests: XCTestCase {
         XCTAssertEqual(payload, original, "Review must not mutate the source payload.")
     }
 
+
+    func testImportReviewInventoriesEveryFieldAndDoesNotMiscountScalars() throws {
+        let json = #"""
+        {"tasks":[{"id":"t1"},{"id":"t2"}],"bills":[],"water":8,"savings":125.5,"goal":5000,"futureModule":{"enabled":true}}
+        """#.data(using: .utf8)!
+        let payload = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: json)
+        let review = MyLifeOSWorkspaceImportReview(payload: payload)
+        XCTAssertEqual(Set(review.fields.map(\\.key)), Set(payload.fields.keys))
+        XCTAssertEqual(review.fields.count, payload.fields.count)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.kind, "Array")
+        XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.itemCount, 2)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "water" })?.kind, "Integer")
+        XCTAssertNil(review.fields.first(where: { $0.key == "water" })?.itemCount)
+        XCTAssertEqual(review.areas.first(where: { $0.key == "tasks" })?.recordCount, 2)
+        XCTAssertEqual(review.areas.first(where: { $0.key == "bills" })?.recordCount, 0)
+        XCTAssertEqual(review.unrecognizedKeys, ["futureModule"])
+        XCTAssertEqual(payload.fields["futureModule"], .object(["enabled": .bool(true)]))
+    }
 }
