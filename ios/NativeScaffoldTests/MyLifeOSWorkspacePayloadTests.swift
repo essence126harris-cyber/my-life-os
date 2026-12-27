@@ -62,6 +62,20 @@ final class MyLifeOSWorkspacePayloadTests: XCTestCase {
         XCTAssertEqual(roundTripped.unrecognizedKeys, ["futureFeature", "legacyOptional"])
     }
 
+    func testPreservesLargeIntegerValuesExactlyAndKeepsDecimalsNumeric() throws {
+        let json = #"{"largeCounter":9007199254740993,"decimalAmount":125.5}"#.data(using: .utf8)!
+        let decoded = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: json)
+
+        XCTAssertEqual(decoded.fields["largeCounter"], .integer(9_007_199_254_740_993))
+        XCTAssertEqual(decoded.fields["decimalAmount"], .number(125.5))
+
+        let encoded = try JSONEncoder().encode(decoded)
+        let encodedText = String(data: encoded, encoding: .utf8)!
+        XCTAssertTrue(encodedText.contains("9007199254740993"))
+        let roundTripped = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: encoded)
+        XCTAssertEqual(decoded, roundTripped)
+    }
+
     func testHandlesLegacyPayloadWithMissingOptionalFields() throws {
         let json = #"{"tasks":[],"updatedAt":42}"#.data(using: .utf8)!
         let decoded = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: json)
