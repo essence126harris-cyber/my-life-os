@@ -192,6 +192,43 @@ final class NativeWorkspaceStoreNamespaceTests: XCTestCase {
         XCTAssertTrue(NativeWorkspaceStore(defaults: defaults).bills.first?.isPaid == true)
     }
 
+
+    func testRecoveryBackupCanRestoreAllRecordsAfterStoreRecreation() throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let original = NativeWorkspaceStore(defaults: defaults)
+        original.addTask("Back up task")
+        original.addNote("Back up note")
+        original.addScheduleItem(time: "07:30", title: "Morning reset")
+        original.addCalendarEntry(date: .now, title: "Appointment")
+        original.addBill(title: "Internet", amount: 60, dueDate: .now)
+        original.updateSavings(NativeSavingsRecord(goalName: "Reserve", targetAmount: 1000, savedAmount: 125, weeklyContribution: 25))
+        original.updateWellness(waterOunces: 48, runningMiles: 2)
+        let backup = try original.makeRecoveryBackup()
+
+        let otherSuite = "MyLifeOS-Restore-\(UUID().uuidString)"
+        let otherDefaults = UserDefaults(suiteName: otherSuite)!
+        defer { otherDefaults.removePersistentDomain(forName: otherSuite) }
+        let restored = NativeWorkspaceStore(defaults: otherDefaults)
+        try restored.restoreRecoveryBackup(backup)
+
+        XCTAssertEqual(restored.tasks.map(\.title), ["Back up task"])
+        XCTAssertEqual(restored.notes.map(\.text), ["Back up note"])
+        XCTAssertEqual(restored.schedule.first?.title, "Morning reset")
+        XCTAssertEqual(restored.calendarEntries.first?.title, "Appointment")
+        XCTAssertEqual(restored.bills.first?.title, "Internet")
+        XCTAssertEqual(restored.savings.savedAmount, Decimal(125))
+    }
+
+    func testRecoveryRestoreRejectsInvalidPayloadWithoutChangingExistingData() throws {
+        let (defaults, suite) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = NativeWorkspaceStore(defaults: defaults)
+        store.addTask("Keep this")
+        XCTAssertThrowsError(try store.restoreRecoveryBackup(Data("not-json".utf8)))
+        XCTAssertEqual(store.tasks.map(\.title), ["Keep this"])
+    }
+
     func testInvalidAccountSubjectCannotFallBackToDeviceLocalStorage() {
         let (defaults, suite) = makeDefaults()
         defer { defaults.removePersistentDomain(forName: suite) }
