@@ -271,7 +271,7 @@ private struct TodayView: View {
                     .font(.caption.weight(.semibold))
             }
             HStack {
-                HabitLine(title: "\(workspace.wellness.runningMiles, specifier: "%.1f") miles today", symbol: "figure.run")
+                HabitLine(title: "\(String(format: "%.1f", workspace.wellness.runningMiles)) miles today", symbol: "figure.run")
                 Spacer()
                 Button("Log run") { activeEditor = .wellness }
                     .font(.caption.weight(.semibold))
@@ -669,7 +669,7 @@ private struct WorkspaceRoadmapView: View {
         .alert("Backup & recovery", isPresented: $showingStatus) {
             Button("OK", role: .cancel) {}
         } message: { Text(statusMessage) }
-        .onChange(of: syncCoordinator.status) { _, newStatus in
+        .onChange(of: syncCoordinator.status) { newStatus in
             if newStatus == .restored { showStatus("Your cloud workspace was restored to this device.") }
             if case .unavailable(let reason) = newStatus { showStatus(reason) }
         }
