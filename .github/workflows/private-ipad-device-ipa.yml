@@ -2,9 +2,6 @@ name: Private iPad device IPA (unsigned for local signing)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - native-ipad-private-build
 
 permissions:
   contents: read
@@ -16,7 +13,7 @@ concurrency:
 jobs:
   build-device-ipa:
     # Use a standard GitHub-hosted macOS runner; xcode-27 is not a standard runner label.
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Check out private app source
