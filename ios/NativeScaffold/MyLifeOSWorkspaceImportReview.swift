@@ -1,7 +1,6 @@
 import Foundation
 
-/// A lossless, read-only inventory of a legacy React workspace.
-/// Every top-level key is represented, including keys unknown to this build.
+/// Lossless, read-only inventory of every top-level legacy React workspace field.
 public struct MyLifeOSWorkspaceImportReview: Equatable, Sendable {
     public struct Field: Equatable, Sendable {
         public let key: String
@@ -9,6 +8,7 @@ public struct MyLifeOSWorkspaceImportReview: Equatable, Sendable {
         public let itemCount: Int?
         public let preview: String
         public let isSourceAudited: Bool
+        public let nativeArea: String
     }
 
     public struct Area: Equatable, Sendable {
@@ -30,44 +30,31 @@ public struct MyLifeOSWorkspaceImportReview: Equatable, Sendable {
             let preview: String
             switch value {
             case .array(let values):
-                kind = "Array"
-                itemCount = values.count
-                preview = "\(values.count) items"
+                kind = "Array"; itemCount = values.count; preview = "\(values.count) items"
             case .object(let values):
-                kind = "Object"
-                itemCount = values.count
-                preview = "\(values.count) properties"
+                kind = "Object"; itemCount = values.count; preview = "\(values.count) properties"
             case .string(let value):
-                kind = "String"
-                itemCount = nil
-                preview = Self.preview(value)
+                kind = "String"; itemCount = nil; preview = Self.preview(value)
             case .integer(let value):
-                kind = "Integer"
-                itemCount = nil
-                preview = String(value)
+                kind = "Integer"; itemCount = nil; preview = String(value)
             case .number(let value):
-                kind = "Number"
-                itemCount = nil
-                preview = String(value)
+                kind = "Number"; itemCount = nil; preview = String(value)
             case .bool(let value):
-                kind = "Boolean"
-                itemCount = nil
-                preview = String(value)
+                kind = "Boolean"; itemCount = nil; preview = String(value)
             case .null:
-                kind = "Null"
-                itemCount = nil
-                preview = "null"
+                kind = "Null"; itemCount = nil; preview = "null"
             }
             return Field(
                 key: key,
                 kind: kind,
                 itemCount: itemCount,
                 preview: preview,
-                isSourceAudited: MyLifeOSWorkspacePayload.sourceAuditedKeys.contains(key)
+                isSourceAudited: MyLifeOSWorkspacePayload.sourceAuditedKeys.contains(key),
+                nativeArea: Self.nativeArea(for: key)
             )
         }
 
-        let collectionKeys: [String] = [
+        let collectionKeys = [
             "races", "savedRecipes", "trips", "travelPlaces", "pantry",
             "groceryItems", "tasks", "habits", "notes", "priorities",
             "schedule", "bills", "weeklyMeals", "events", "photos",
@@ -95,7 +82,7 @@ public struct MyLifeOSWorkspaceImportReview: Equatable, Sendable {
         let compact = value.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         return compact.count > 72 ? String(compact.prefix(72)) + "…" : compact
     }
-}
+
     private static func nativeArea(for key: String) -> String {
         let destinations: [String: String] = [
             "races": "Running & fitness", "savedRecipes": "Recipes",
@@ -113,4 +100,4 @@ public struct MyLifeOSWorkspaceImportReview: Equatable, Sendable {
         ]
         return destinations[key] ?? "Retain verbatim · not yet mapped"
     }
-
+}
