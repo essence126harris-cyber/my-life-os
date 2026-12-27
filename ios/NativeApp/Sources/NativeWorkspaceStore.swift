@@ -1,24 +1,24 @@
 import Foundation
 import SwiftUI
 
-struct NativeTask: Identifiable, Codable, Equatable, Sendable {
-    var id: UUID
-    var title: String
-    var isComplete: Bool
+public struct NativeTask: Identifiable, Codable, Equatable, Sendable {
+    public var id: UUID
+    public var title: String
+    public var isComplete: Bool
 
-    init(id: UUID = UUID(), title: String, isComplete: Bool = false) {
+    public init(id: UUID = UUID(), title: String, isComplete: Bool = false) {
         self.id = id
         self.title = title
         self.isComplete = isComplete
     }
 }
 
-struct NativeNote: Identifiable, Codable, Equatable, Sendable {
-    var id: UUID
-    var text: String
-    var createdAt: Date
+public struct NativeNote: Identifiable, Codable, Equatable, Sendable {
+    public var id: UUID
+    public var text: String
+    public var createdAt: Date
 
-    init(id: UUID = UUID(), text: String, createdAt: Date = .now) {
+    public init(id: UUID = UUID(), text: String, createdAt: Date = .now) {
         self.id = id
         self.text = text
         self.createdAt = createdAt
