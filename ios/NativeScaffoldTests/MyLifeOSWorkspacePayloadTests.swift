@@ -111,6 +111,22 @@ final class MyLifeOSWorkspacePayloadTests: XCTestCase {
         XCTAssertTrue(decoded.missingAuditedKeys.contains("photos"))
     }
 
+    func testReviewListsEverySourceFieldAndShowsExactSourceValues() throws {
+        let json = #"{"tasks":[{"id":"t1"},{"id":"t2"}],"savings":125.5,"water":8,"theme":"leopard-luxe","futureFeature":{"enabled":true}}"#.data(using: .utf8)!
+        let payload = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: json)
+        let review = MyLifeOSWorkspaceImportReview(payload: payload)
+
+        XCTAssertEqual(Set(review.fields.map(\\.key)),
+                       MyLifeOSWorkspacePayload.sourceAuditedKeys.union(["futureFeature"]))
+        XCTAssertEqual(review.fields.first(where: { $0.key == "tasks" })?.recordCount, 2)
+        XCTAssertNil(review.fields.first(where: { $0.key == "savings" })?.recordCount)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "savings" })?.valueType, "Number")
+        XCTAssertEqual(review.fields.first(where: { $0.key == "futureFeature" })?.kind, .unknown)
+        XCTAssertEqual(review.fields.first(where: { $0.key == "futureFeature" })?.sourceJSON, #"{"enabled":true}"#)
+        XCTAssertEqual(review.missingFieldCount, MyLifeOSWorkspacePayload.sourceAuditedKeys.count - 4)
+        XCTAssertEqual(payload.fields["savings"], .number(125.5))
+    }
+
     func testImportReviewReportsLegacyCollectionsWithoutMutatingPayload() throws {
         let json = #"""
         {
