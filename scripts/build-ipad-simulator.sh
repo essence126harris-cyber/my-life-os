@@ -36,7 +36,7 @@ if [[ -f package-lock.json ]]; then
 else
   npm install
 fi
-npm install --save-dev @capacitor/ios@^7.4.3
+npm install @capacitor/ios@^7.4.3
 
 echo
 echo "== Build the actual React application =="
