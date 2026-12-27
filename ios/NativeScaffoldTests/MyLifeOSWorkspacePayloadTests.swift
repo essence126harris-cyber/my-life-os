@@ -110,4 +110,30 @@ final class MyLifeOSWorkspacePayloadTests: XCTestCase {
         XCTAssertTrue(decoded.missingAuditedKeys.contains("bills"))
         XCTAssertTrue(decoded.missingAuditedKeys.contains("photos"))
     }
+
+    func testImportReviewReportsLegacyCollectionsWithoutMutatingPayload() throws {
+        let json = #"""
+        {
+          "tasks":[{"id":"t1"},{"id":"t2"}],
+          "bills":[{"id":"b1"}],
+          "savedRecipes":["recipe-1","recipe-2","recipe-3"],
+          "groceryItems":[],
+          "habits":[{"id":"h1"}],
+          "futureWidget":{"enabled":true}
+        }
+        """#.data(using: .utf8)!
+        let payload = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: json)
+        let original = payload
+        let review = MyLifeOSWorkspaceImportReview(payload: payload)
+
+        XCTAssertEqual(review.areas.first(where: { $0.key == "tasks" })?.recordCount, 2)
+        XCTAssertEqual(review.areas.first(where: { $0.key == "bills" })?.recordCount, 1)
+        XCTAssertEqual(review.areas.first(where: { $0.key == "savedRecipes" })?.recordCount, 3)
+        XCTAssertEqual(review.areas.first(where: { $0.key == "groceryItems" })?.recordCount, 0)
+        XCTAssertEqual(review.areas.first(where: { $0.key == "groceryItems" })?.isPresent, true)
+        XCTAssertEqual(review.areas.first(where: { $0.key == "trips" })?.isPresent, false)
+        XCTAssertEqual(review.unrecognizedKeys, ["futureWidget"])
+        XCTAssertEqual(payload, original, "Review must not mutate the source payload.")
+    }
+
 }
