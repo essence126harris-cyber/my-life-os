@@ -21,7 +21,7 @@ struct LegacyWorkspaceReviewView: View {
                     Text("Legacy workspace review")
                         .font(.system(size: 34, weight: .regular, design: .serif))
                         .foregroundStyle(Color(red: 0.94, green: 0.89, blue: 0.82))
-                    Text("Inspect the exact JSON fields and collection sizes before any native import. Nothing is saved or uploaded from this screen.")
+                    Text("Inspect the exact JSON fields and collection counts before any migration. This screen is read-only.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -45,31 +45,32 @@ struct LegacyWorkspaceReviewView: View {
                 if let payload, let review {
                     HStack(spacing: 12) {
                         metric("FIELDS", value: "\(review.fields.count)")
-                        metric("COLLECTION ITEMS", value: "\(review.totalCollectionRecords)")
+                        metric("COLLECTION RECORDS", value: "\(review.totalCollectionRecords)")
                         metric("UNRECOGNIZED", value: "\(review.unrecognizedKeys.count)")
                     }
 
                     sectionTitle("Exact field inventory", subtitle: "Every key in the selected file is listed, including fields this native build does not yet interpret.")
-                    ForEach(review.fields, id: \.key) { field in
+                    ForEach(review.fields) { field in
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(field.key)
                                     .font(.subheadline.weight(.semibold))
                                     .foregroundStyle(Color(red: 0.94, green: 0.89, blue: 0.82))
                                 Spacer()
-                                Text(field.kind.uppercased())
+                                Text(field.kind.rawValue.uppercased())
                                     .font(.caption2.weight(.semibold))
-                                    .foregroundStyle(field.isSourceAudited ? Color(red: 0.73, green: 0.56, blue: 0.37) : .orange)
+                                    .foregroundStyle(field.kind == .unknown ? .orange : Color(red: 0.73, green: 0.56, blue: 0.37))
                             }
                             Text("Native area · " + field.nativeArea)
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(field.isSourceAudited ? Color(red: 0.73, green: 0.56, blue: 0.37) : .orange)
-                            Text(field.preview)
+                                .foregroundStyle(field.kind == .unknown ? .orange : Color(red: 0.73, green: 0.56, blue: 0.37))
+                            Text(field.isPresent ? (field.sourceJSON ?? "Present") : "Not present in this file")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                            if let count = field.itemCount {
-                                Text("\(count) \(field.kind == "Array" ? "items" : "properties")")
+                                .lineLimit(3)
+                                .textSelection(.enabled)
+                            if let count = field.recordCount {
+                                Text("\(count) records")
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
@@ -84,19 +85,6 @@ struct LegacyWorkspaceReviewView: View {
                     }
                     if !review.unrecognizedKeys.isEmpty {
                         warningSection("Unrecognized fields — retained verbatim", values: review.unrecognizedKeys)
-                    }
-
-                    sectionTitle("Collection counts", subtitle: "Counts reflect arrays only. Scalar settings are listed separately above.")
-                    ForEach(review.areas, id: \.key) { area in
-                        HStack {
-                            Text(area.key).foregroundStyle(.primary)
-                            Spacer()
-                            Text(area.isPresent ? "\(area.recordCount) records" : "Not present")
-                                .font(.caption)
-                                .foregroundStyle(area.isPresent ? .secondary : .orange)
-                        }
-                        .font(.subheadline)
-                        .padding(.vertical, 5)
                     }
 
                     Label("Read-only review complete. The original payload remains unchanged; native import and cloud writes are not enabled here.", systemImage: "lock.shield")
@@ -173,6 +161,9 @@ struct LegacyWorkspaceReviewView: View {
             let hasAccess = url.startAccessingSecurityScopedResource()
             defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
             let data = try Data(contentsOf: url)
+            guard data.count <= 10 * 1024 * 1024 else {
+                throw CocoaError(.fileReadTooLarge)
+            }
             let decoded = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: data)
             payload = decoded
             review = MyLifeOSWorkspaceImportReview(payload: decoded)
