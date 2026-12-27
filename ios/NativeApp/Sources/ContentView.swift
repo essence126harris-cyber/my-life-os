@@ -1,5 +1,6 @@
 import MyLifeOSNative
 import SwiftUI
+import UniformTypeIdentifiers
 
 private enum LifePalette {
     static let ink = Color(red: 0.055, green: 0.047, blue: 0.050)
@@ -533,7 +534,30 @@ private struct NotesView: View {
     }
 }
 
+
+private struct RecoveryBackupDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    var data: Data
+    init(data: Data = Data()) { self.data = data }
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        self.data = data
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
 private struct WorkspaceRoadmapView: View {
+    @EnvironmentObject private var workspace: NativeWorkspaceStore
+    @State private var backupDocument: RecoveryBackupDocument?
+    @State private var showingExporter = false
+    @State private var showingImporter = false
+    @State private var showingRestoreConfirmation = false
+    @State private var importedData: Data?
+    @State private var statusMessage = ""
+    @State private var showingStatus = false
+
     private let sections = [
         WorkspaceArea(name: "Habits and wellness", symbol: "heart.text.square"),
         WorkspaceArea(name: "Meals and groceries", symbol: "carrot"),
@@ -554,6 +578,17 @@ private struct WorkspaceRoadmapView: View {
                     } icon: { Image(systemName: section.symbol) }
                 }
             }
+            Section("Backup & recovery") {
+                Text("Export a portable copy of your tasks, notes, schedule, calendar, bills, savings, habits, and wellness records.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Button { exportBackup() } label: { Label("Export recovery backup", systemImage: "square.and.arrow.up") }
+                Button { showingImporter = true } label: { Label("Choose backup to restore", systemImage: "folder") }
+                if importedData != nil {
+                    Text("Backup selected. Restoring will replace this device's current local workspace.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Confirm restore", role: .destructive) { showingRestoreConfirmation = true }
+                }
+            }
             Section {
                 Label("Cloud account sync is not connected in this development build.", systemImage: "lock.shield")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -562,6 +597,50 @@ private struct WorkspaceRoadmapView: View {
         .scrollContentBackground(.hidden)
         .background(LifePalette.ink)
         .navigationTitle("Workspace")
+        .fileExporter(isPresented: $showingExporter, document: backupDocument, contentType: .json, defaultFilename: "MyLifeOS-Recovery-Backup") { result in
+            if case .failure = result { showStatus("Backup export failed.") }
+        }
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
+            do {
+                guard let url = try result.get().first else { return }
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                let data = try Data(contentsOf: url)
+                guard data.count <= 10 * 1024 * 1024 else { throw NativeWorkspaceStore.RecoveryBackupError.tooLarge }
+                importedData = data
+            } catch { showStatus("That backup file could not be opened.") }
+        }
+        .confirmationDialog("Replace the current local workspace with this backup?", isPresented: $showingRestoreConfirmation, titleVisibility: .visible) {
+            Button("Replace workspace", role: .destructive) { restoreBackup() }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("Backup & recovery", isPresented: $showingStatus) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(statusMessage) }
+    }
+
+    private func exportBackup() {
+        do {
+            backupDocument = RecoveryBackupDocument(data: try workspace.makeRecoveryBackup())
+            showingExporter = true
+        } catch { showStatus("Backup export failed.") }
+    }
+
+    private func restoreBackup() {
+        guard let importedData else { return }
+        do {
+            try workspace.restoreRecoveryBackup(importedData)
+            self.importedData = nil
+            showStatus("Backup restored successfully.")
+        } catch {
+            self.importedData = nil
+            showStatus("Restore was rejected. Existing records were left unchanged.")
+        }
+    }
+
+    private func showStatus(_ value: String) {
+        statusMessage = value
+        showingStatus = true
     }
 }
 
