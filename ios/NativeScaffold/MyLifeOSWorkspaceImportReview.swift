@@ -96,3 +96,21 @@ public struct MyLifeOSWorkspaceImportReview: Equatable, Sendable {
         return compact.count > 72 ? String(compact.prefix(72)) + "…" : compact
     }
 }
+    private static func nativeArea(for key: String) -> String {
+        let destinations: [String: String] = [
+            "races": "Running & fitness", "savedRecipes": "Recipes",
+            "trips": "Travel", "travelPlaces": "Travel", "pantry": "Groceries",
+            "groceryItems": "Groceries", "tasks": "Tasks", "habits": "Goals & habits",
+            "notes": "Notes", "priorities": "Today", "water": "Health & fitness",
+            "savings": "Money", "goal": "Money", "miles": "Health & fitness",
+            "zodiac": "Tarot & horoscope", "bottom": "Appearance",
+            "schedule": "Planner", "bills": "Money", "weeklyMeals": "Recipes",
+            "events": "Planner", "photos": "Personal", "stickers": "Personal",
+            "tarotJournal": "Tarot & horoscope", "tradingJournal": "Trading",
+            "tradingVideos": "Trading", "theme": "Appearance", "layout": "Appearance",
+            "animalPrint": "Appearance", "widgets": "Dashboard", "navOrder": "Navigation",
+            "hiddenNav": "Navigation", "updatedAt": "Metadata"
+        ]
+        return destinations[key] ?? "Retain verbatim · not yet mapped"
+    }
+
