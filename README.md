@@ -34,6 +34,13 @@ See [docs/NATIVE_IOS_MIGRATION.md](docs/NATIVE_IOS_MIGRATION.md) for verified SD
 
 See [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) for acceptance gates.
 
+## Credential handling
+
+- Keep production-only API keys, service-role keys, signing credentials, OAuth client secrets, and database credentials in the production platform's server-side secret store; never in this repository.
+- GitHub Actions may use repository or environment secrets only when a build step genuinely needs them. Do not print secrets or embed server-side credentials in React assets, iOS bundles, artifacts, or logs.
+- The native iOS client may receive only a Supabase project URL and publishable/anon key. These are client configuration values, not substitutes for server-side authorization; enforce Row Level Security and authenticated access.
+- Local environment files are ignored by Git. Use `.env.example` only for blank or clearly fake variable names and values.
+
 ## Safety
 
 - Do not deploy to production without explicit approval.
