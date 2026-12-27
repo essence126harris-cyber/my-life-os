@@ -4,7 +4,8 @@ import XCTest
 @MainActor
 final class NativeRuntimeConfigurationTests: XCTestCase {
     func testDevelopmentShellHasNoBackendConnectionConfigured() {
-        XCTAssertNil(NativeRuntimeConfiguration.backendBaseURL)
+        XCTAssertNil(NativeRuntimeConfiguration.supabaseURL)
+        XCTAssertNil(NativeRuntimeConfiguration.supabasePublishableKey)
         XCTAssertFalse(NativeRuntimeConfiguration.canAccessBackend)
     }
 
