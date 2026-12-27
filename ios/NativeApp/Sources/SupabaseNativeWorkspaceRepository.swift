@@ -168,7 +168,8 @@ public final class SupabaseNativeWorkspaceRepository: NativeWorkspaceRepository,
 
     private func decodeSnapshot(_ data: [String: NativeJSONValue]) throws -> NativeWorkspaceSnapshot {
         do {
-            return try NativeJSONValue.object(from: data).decode(NativeWorkspaceSnapshot.self)
+            let encoded = try JSONEncoder().encode(data)
+            return try JSONDecoder().decode(NativeWorkspaceSnapshot.self, from: encoded)
         } catch {
             throw NativeWorkspaceRepositoryError.invalidWorkspacePayload
         }
