@@ -2,22 +2,47 @@ import XCTest
 @testable import MyLifeOSNative
 
 final class MyLifeOSWorkspacePayloadTests: XCTestCase {
-    func testDecodesAndReencodesSourceAuditedWorkspaceFields() throws {
-        let json = """
-        {
-          "tasks": [{"id":"task-1","title":"Synthetic task","done":false}],
-          "bills": [{"id":"bill-1","name":"Rent","amount":722,"due":"25","paid":false}],
-          "photos": [{"id":"photo-1","path":"scrapbook/test/photo.jpg","url":"https://example.invalid/signed","caption":"Fixture"}],
-          "tradingJournal": [{"id":"trade-1","instrument":"MNQ","pnl":125.5}],
-          "updatedAt": 1766793600
-        }
-        """.data(using: .utf8)!
+    func testRoundTripsEverySourceAuditedWorkspaceField() throws {
+        // Synthetic fixture only. Never load or write a real user's workspace in tests.
+        let fixture: [String: Any] = [
+            "races": [["id": "race-1", "name": "5K"]],
+            "savedRecipes": ["it-orzo"],
+            "trips": [["id": "trip-1", "name": "Test trip"]],
+            "travelPlaces": [["id": "place-1", "tripId": "trip-1"]],
+            "pantry": ["rice"],
+            "groceryItems": [["id": "grocery-1", "name": "Milk", "done": false]],
+            "tasks": [["id": "task-1", "title": "Synthetic task", "done": false]],
+            "habits": [["id": "habit-1", "title": "Walk", "streak": 2]],
+            "notes": ["Keep this note"],
+            "priorities": ["Priority one"],
+            "water": 4,
+            "savings": 125.5,
+            "goal": 5000,
+            "miles": 3.2,
+            "zodiac": "Virgo",
+            "bottom": true,
+            "schedule": [["8:00 AM", "Focus"]],
+            "bills": [["id": "bill-1", "name": "Rent", "amount": 722, "due": "25", "paid": false]],
+            "weeklyMeals": [["id": "meal-1", "date": "2026-12-27", "slot": "Dinner", "recipeId": "it-orzo", "recipeName": "Orzo"]],
+            "events": [["id": "event-1", "date": "2026-12-27", "time": "09:00", "title": "Review"]],
+            "photos": [["id": "photo-1", "path": "scrapbook/test/photo.jpg", "url": "https://example.invalid/signed", "caption": "Fixture"]],
+            "stickers": ["🌷"],
+            "tarotJournal": [["date": "2026-12-27", "name": "The Star", "note": "Hope"]],
+            "tradingJournal": [["id": "trade-1", "instrument": "MNQ", "pnl": 125.5]],
+            "tradingVideos": [["id": "video-1", "url": "https://example.invalid/video", "title": "Lesson", "notes": "Fixture", "addedAt": "2026-12-27"]],
+            "theme": "leopard-luxe",
+            "layout": "balanced",
+            "animalPrint": true,
+            "widgets": [["id": "tasks", "title": "Tasks", "enabled": true, "wide": false]],
+            "navOrder": ["today", "planner"],
+            "hiddenNav": [],
+            "updatedAt": 1766793600
+        ]
+        let json = try JSONSerialization.data(withJSONObject: fixture, options: [.sortedKeys])
 
         let decoded = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: json)
-        XCTAssertTrue(decoded.fields.keys.contains("tasks"))
-        XCTAssertTrue(decoded.fields.keys.contains("bills"))
-        XCTAssertTrue(decoded.fields.keys.contains("photos"))
-        XCTAssertTrue(decoded.fields.keys.contains("tradingJournal"))
+        XCTAssertEqual(Set(decoded.fields.keys), MyLifeOSWorkspacePayload.sourceAuditedKeys)
+        XCTAssertTrue(decoded.missingAuditedKeys.isEmpty)
 
         let encoded = try JSONEncoder().encode(decoded)
         let roundTripped = try JSONDecoder().decode(MyLifeOSWorkspacePayload.self, from: encoded)
