@@ -80,3 +80,16 @@ public final class SupabaseNativeAuthentication: NativeAuthentication, @unchecke
         )
     }
 }
+
+
+public enum NativeAuthenticationFactory {
+    @MainActor
+    public static func makeDevelopmentController() -> NativeAuthenticationController {
+        let provider: any NativeAuthentication =
+            SupabaseNativeAuthentication(
+                projectURL: NativeRuntimeConfiguration.supabaseURL,
+                publishableKey: NativeRuntimeConfiguration.supabasePublishableKey
+            ) ?? UnconfiguredNativeAuthentication()
+        return NativeAuthenticationController(provider: provider)
+    }
+}
