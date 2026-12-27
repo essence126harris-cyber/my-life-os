@@ -22,12 +22,45 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            List(NativeWorkspaceSection.allCases, selection: $selection) { section in
-                Label(section.title, systemImage: section.symbol)
-                    .tag(section as NativeWorkspaceSection?)
-                    .listRowBackground(selection == section ? LifePalette.panelRaised : .clear)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("MY LIFE OS")
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(LifePalette.cream)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                        .padding(.bottom, 14)
+
+                    ForEach(NativeWorkspaceSection.allCases, id: \.self) { section in
+                        Button {
+                            selection = section
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: section.symbol)
+                                    .frame(width: 22)
+                                    .foregroundStyle(selection == section ? LifePalette.bronze : LifePalette.muted)
+                                Text(section.title)
+                                    .foregroundStyle(LifePalette.cream)
+                                Spacer(minLength: 0)
+                            }
+                            .font(.body)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 13)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(
+                                selection == section ? LifePalette.panelRaised : .clear,
+                                in: RoundedRectangle(cornerRadius: 10)
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("workspace.sidebar.\\(section)")
+                        .accessibilityAddTraits(selection == section ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
             }
-            .scrollContentBackground(.hidden)
             .background(LifePalette.ink)
             .navigationTitle("MY LIFE OS")
             .navigationSplitViewColumnWidth(min: 210, ideal: 250)
