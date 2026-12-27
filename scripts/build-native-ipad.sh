@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT="$ROOT/ios/NativeApp/MyLifeOSNative.xcodeproj"
 DERIVED_DATA="${DERIVED_DATA:-$ROOT/build/NativeDerivedData}"
 DESTINATION="${IOS_DESTINATION:-generic/platform=iOS Simulator}"
-SCHEME="${IOS_SCHEME:-MyLifeOSNative}"
+SCHEME="${IOS_SCHEME:-MyLifeOSNativeApp}"
 
 cd "$ROOT"
 echo "== My Life OS native SwiftUI iPad build =="
