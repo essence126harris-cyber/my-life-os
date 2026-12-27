@@ -23,6 +23,29 @@ swift test --package-path "$ROOT"
 echo "== Discover Xcode targets and schemes =="
 xcodebuild -list -project "$PROJECT"
 
+echo "== Select an available iPad Simulator for XCTest =="
+command -v xcrun >/dev/null || { echo "ERROR: xcrun is required for simulator tests." >&2; exit 1; }
+DEVICE_JSON="$(xcrun simctl list devices available --json)"
+DEVICE_UDID="$(python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data.get("devices",{}).values() for d in group if d.get("isAvailable") and d.get("name","").lower().startswith("ipad")]; print(devices[0]["udid"] if devices else "")' <<< "$DEVICE_JSON")"
+if [[ -z "$DEVICE_UDID" ]]; then
+  echo "ERROR: No available iPad Simulator device was found."
+  xcrun simctl list devices available
+  exit 1
+fi
+TEST_DESTINATION="platform=iOS Simulator,id=$DEVICE_UDID"
+echo "XCTest destination: $TEST_DESTINATION"
+
+echo "== Run native iPad Simulator XCTest suite =="
+xcodebuild \\
+  -project "$PROJECT" \\
+  -scheme "$SCHEME" \\
+  -destination "$TEST_DESTINATION" \\
+  -configuration Debug \\
+  -derivedDataPath "$DERIVED_DATA" \\
+  -parallel-testing-enabled NO \\
+  CODE_SIGNING_ALLOWED=NO \\
+  test
+
 echo "== Build native SwiftUI app for iPad Simulator =="
 xcodebuild \
   -project "$PROJECT" \
@@ -41,14 +64,6 @@ if [[ ! -d "$APP" ]]; then
 fi
 
 echo "== iPad Simulator launch smoke test =="
-command -v xcrun >/dev/null || { echo "ERROR: xcrun is required for simulator smoke testing." >&2; exit 1; }
-DEVICE_JSON="$(xcrun simctl list devices available --json)"
-DEVICE_UDID="$(python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data.get("devices",{}).values() for d in group if d.get("isAvailable") and d.get("name","").lower().startswith("ipad")]; print(devices[0]["udid"] if devices else "")' <<< "$DEVICE_JSON")"
-if [[ -z "$DEVICE_UDID" ]]; then
-  echo "ERROR: No available iPad Simulator device was found." >&2
-  xcrun simctl list devices available
-  exit 1
-fi
 echo "Simulator UDID: $DEVICE_UDID"
 xcrun simctl boot "$DEVICE_UDID" 2>/dev/null || true
 xcrun simctl bootstatus "$DEVICE_UDID" -b
