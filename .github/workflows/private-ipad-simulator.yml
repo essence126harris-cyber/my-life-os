@@ -9,9 +9,15 @@ on:
 permissions:
   contents: read
 
+# Do not cancel a Mac build just because another commit is pushed.
+concurrency:
+  group: private-ipad-simulator-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   ios-simulator:
     runs-on: macos-14
+    timeout-minutes: 45
     steps:
       - name: Check out private app source
         uses: actions/checkout@v4
@@ -21,43 +27,23 @@ jobs:
         with:
           node-version: 20
 
-      - name: Compile and run native workspace XCTest target
-        run: swift test --package-path .
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: Prepare native WebView shell
+      - name: Show cloud Mac toolchain
         run: |
-          mkdir -p dist
-          printf '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body></body></html>' > dist/index.html
+          xcodebuild -version
+          xcode-select -p
+          node --version
+          npm --version
+          swift --version
 
-      - name: Add iOS platform
+      - name: Build and test actual My Life OS iPad app
         run: |
-          npm install @capacitor/ios@^7.4.3
-          npx cap add ios
+          chmod +x scripts/build-ipad-simulator.sh
+          ./scripts/build-ipad-simulator.sh
 
-      - name: Sync Capacitor
-        run: npx cap sync ios
-
-      - name: Build unsigned iPad simulator app
-        run: |
-          xcodebuild -project ios/App/App.xcodeproj \
-            -scheme App \
-            -sdk iphonesimulator \
-            -configuration Debug \
-            -derivedDataPath build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO build
-
-      - name: Package simulator app
-        run: |
-          mkdir -p artifacts
-          cd build/DerivedData/Build/Products/Debug-iphonesimulator
-          /usr/bin/zip -r "$GITHUB_WORKSPACE/artifacts/My-Life-OS-iPad-Simulator.zip" App.app
-
-      - name: Upload simulator build
+      - name: Upload iPad simulator build
         uses: actions/upload-artifact@v4
         with:
           name: my-life-os-ipad-simulator
           path: artifacts/My-Life-OS-iPad-Simulator.zip
+          if-no-files-found: error
           retention-days: 7
