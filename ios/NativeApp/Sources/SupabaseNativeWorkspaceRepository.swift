@@ -8,11 +8,46 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
     public var schemaVersion: Int
     public var tasks: [NativeTask]
     public var notes: [NativeNote]
+    public var schedule: [NativeScheduleItem]
+    public var calendarEntries: [NativeCalendarEntry]
+    public var bills: [NativeBill]
+    public var savings: NativeSavingsRecord
+    public var wellness: NativeWellnessRecord?
 
-    public init(schemaVersion: Int = 1, tasks: [NativeTask] = [], notes: [NativeNote] = []) {
+    public init(
+        schemaVersion: Int = 2,
+        tasks: [NativeTask] = [],
+        notes: [NativeNote] = [],
+        schedule: [NativeScheduleItem] = [],
+        calendarEntries: [NativeCalendarEntry] = [],
+        bills: [NativeBill] = [],
+        savings: NativeSavingsRecord = NativeSavingsRecord(),
+        wellness: NativeWellnessRecord? = nil
+    ) {
         self.schemaVersion = schemaVersion
         self.tasks = tasks
         self.notes = notes
+        self.schedule = schedule
+        self.calendarEntries = calendarEntries
+        self.bills = bills
+        self.savings = savings
+        self.wellness = wellness
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, tasks, notes, schedule, calendarEntries, bills, savings, wellness
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try values.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? 1
+        tasks = try values.decodeIfPresent([NativeTask].self, forKey: .tasks) ?? []
+        notes = try values.decodeIfPresent([NativeNote].self, forKey: .notes) ?? []
+        schedule = try values.decodeIfPresent([NativeScheduleItem].self, forKey: .schedule) ?? []
+        calendarEntries = try values.decodeIfPresent([NativeCalendarEntry].self, forKey: .calendarEntries) ?? []
+        bills = try values.decodeIfPresent([NativeBill].self, forKey: .bills) ?? []
+        savings = try values.decodeIfPresent(NativeSavingsRecord.self, forKey: .savings) ?? NativeSavingsRecord()
+        wellness = try values.decodeIfPresent(NativeWellnessRecord.self, forKey: .wellness)
     }
 }
 
