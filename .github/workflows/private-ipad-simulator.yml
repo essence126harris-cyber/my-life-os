@@ -21,6 +21,9 @@ jobs:
         with:
           node-version: 20
 
+      - name: Compile and run native workspace XCTest target
+        run: swift test --package-path .
+
       - name: Install dependencies
         run: npm install
 
