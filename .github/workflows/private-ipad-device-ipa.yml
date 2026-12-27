@@ -15,8 +15,8 @@ concurrency:
 
 jobs:
   build-device-ipa:
-    # Xcode 27 includes iPadOS 27 device support; this hosted runner is Apple silicon.
-    runs-on: xcode-27
+    # Use a standard GitHub-hosted macOS runner; xcode-27 is not a standard runner label.
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - name: Check out private app source
