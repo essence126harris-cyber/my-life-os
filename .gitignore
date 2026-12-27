@@ -26,7 +26,6 @@ DerivedData/
 *.ipa
 *.dSYM/
 .swiftpm/
-Package.resolved
 
 # Local operating-system/editor files
 .DS_Store
