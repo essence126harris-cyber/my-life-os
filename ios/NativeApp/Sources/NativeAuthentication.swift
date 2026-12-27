@@ -62,3 +62,73 @@ public struct UnconfiguredNativeAuthentication: NativeAuthentication {
 
     public func signOut() async throws {}
 }
+
+
+import Combine
+
+/// Owns the UI-facing lifecycle around a provider implementation.
+/// It deliberately stores no credentials and never treats an account identifier
+/// as proof that remote API access is configured.
+@MainActor
+public final class NativeAuthenticationController: ObservableObject {
+    @Published public private(set) var state: NativeAuthState = .signedOut
+    @Published public private(set) var isBusy = false
+
+    private let provider: any NativeAuthentication
+
+    public init(provider: any NativeAuthentication = UnconfiguredNativeAuthentication()) {
+        self.provider = provider
+    }
+
+    public func restoreSession() async {
+        guard !isBusy else { return }
+        isBusy = true
+        defer { isBusy = false }
+
+        do {
+            if let account = try await provider.restoreSession() {
+                state = .signedIn(account)
+            } else {
+                state = .signedOut
+            }
+        } catch {
+            // A failed restore must never leave a stale signed-in UI state.
+            state = .signedOut
+        }
+    }
+
+    public func signIn(using selectedProvider: NativeAuthProvider) async {
+        guard !isBusy else { return }
+        isBusy = true
+        state = .awaitingProvider(selectedProvider)
+        defer { isBusy = false }
+
+        do {
+            let account = try await provider.signIn(using: selectedProvider)
+            guard !account.userID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                state = .unavailable(reason: "The identity provider returned no stable account identifier.")
+                return
+            }
+            state = .signedIn(account)
+        } catch NativeAuthError.providerNotConfigured {
+            state = .unavailable(reason: "Native sign-in is not configured yet.")
+        } catch {
+            // Do not expose provider error payloads, tokens, or callback data in UI.
+            state = .signedOut
+        }
+    }
+
+    public func signOut() async {
+        guard !isBusy else { return }
+        isBusy = true
+        defer { isBusy = false }
+
+        do {
+            try await provider.signOut()
+            state = .signedOut
+        } catch {
+            // Fail closed locally even if remote revocation is unavailable.
+            state = .signedOut
+        }
+    }
+}
