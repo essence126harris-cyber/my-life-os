@@ -15,6 +15,7 @@
 		A10000000000000000000007 /* NativeAuthentication.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* NativeAuthentication.swift */; };
 		A10000000000000000000008 /* SupabaseNativeAuthentication.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* SupabaseNativeAuthentication.swift */; };
 		A10000000000000000000009 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = A50000000000000000000003 /* Supabase */; };
+		A10000000000000000000010 /* SupabaseNativeWorkspaceRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* SupabaseNativeWorkspaceRepository.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -27,6 +28,7 @@
 		A20000000000000000000007 /* NativeWorkspaceStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeWorkspaceStore.swift; sourceTree = "<group>"; };
 		A20000000000000000000008 /* NativeAuthentication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeAuthentication.swift; sourceTree = "<group>"; };
 		A20000000000000000000009 /* SupabaseNativeAuthentication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseNativeAuthentication.swift; sourceTree = "<group>"; };
+		A20000000000000000000010 /* SupabaseNativeWorkspaceRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SupabaseNativeWorkspaceRepository.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -36,7 +38,7 @@
 
 /* Begin PBXGroup section */
 		A40000000000000000000001 = {isa = PBXGroup; children = (A40000000000000000000002 /* Sources */, A40000000000000000000003 /* Tests */, A40000000000000000000004 /* Products */,); sourceTree = "<group>"; };
-		A40000000000000000000002 /* Sources */ = {isa = PBXGroup; children = (A20000000000000000000001 /* MyLifeOSNativeApp.swift */, A20000000000000000000002 /* ContentView.swift */, A20000000000000000000003 /* NativeRuntimeConfiguration.swift */, A20000000000000000000007 /* NativeWorkspaceStore.swift */, A20000000000000000000008 /* NativeAuthentication.swift */, A20000000000000000000009 /* SupabaseNativeAuthentication.swift */,); path = Sources; sourceTree = "<group>"; };
+		A40000000000000000000002 /* Sources */ = {isa = PBXGroup; children = (A20000000000000000000001 /* MyLifeOSNativeApp.swift */, A20000000000000000000002 /* ContentView.swift */, A20000000000000000000003 /* NativeRuntimeConfiguration.swift */, A20000000000000000000007 /* NativeWorkspaceStore.swift */, A20000000000000000000008 /* NativeAuthentication.swift */, A20000000000000000000009 /* SupabaseNativeAuthentication.swift */, A20000000000000000000010 /* SupabaseNativeWorkspaceRepository.swift */,); path = Sources; sourceTree = "<group>"; };
 		A40000000000000000000003 /* Tests */ = {isa = PBXGroup; children = (A20000000000000000000004 /* NativeRuntimeConfigurationTests.swift */,); path = Tests; sourceTree = "<group>"; };
 		A40000000000000000000004 /* Products */ = {isa = PBXGroup; children = (A20000000000000000000005 /* MyLifeOSNativeApp.app */, A20000000000000000000006 /* MyLifeOSNativeAppTests.xctest */,); name = Products; sourceTree = "<group>"; };
 /* End PBXGroup section */
@@ -56,7 +58,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
-		A30000000000000000000003 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001 /* MyLifeOSNativeApp.swift in Sources */, A10000000000000000000002 /* ContentView.swift in Sources */, A10000000000000000000003 /* NativeRuntimeConfiguration.swift in Sources */, A10000000000000000000006 /* NativeWorkspaceStore.swift in Sources */, A10000000000000000000007 /* NativeAuthentication.swift in Sources */, A10000000000000000000008 /* SupabaseNativeAuthentication.swift in Sources */,); runOnlyForDeploymentPostprocessing = 0; };
+		A30000000000000000000003 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000001 /* MyLifeOSNativeApp.swift in Sources */, A10000000000000000000002 /* ContentView.swift in Sources */, A10000000000000000000003 /* NativeRuntimeConfiguration.swift in Sources */, A10000000000000000000006 /* NativeWorkspaceStore.swift in Sources */, A10000000000000000000007 /* NativeAuthentication.swift in Sources */, A10000000000000000000008 /* SupabaseNativeAuthentication.swift in Sources */, A10000000000000000000010 /* SupabaseNativeWorkspaceRepository.swift in Sources */,); runOnlyForDeploymentPostprocessing = 0; };
 		A30000000000000000000005 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000004 /* NativeRuntimeConfigurationTests.swift in Sources */,); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
@@ -72,7 +74,7 @@
 		AB0000000000000000000001 /* Debug project */ = {isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = YES; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Debug; };
 		AB0000000000000000000002 /* Release project */ = {isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = YES; SDKROOT = iphoneos; SWIFT_VERSION = 5.0; }; name = Release; };
 		AB0000000000000000000003 /* Debug app */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; ENABLE_TESTABILITY = YES; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; MARKETING_VERSION = 0.1.0; INFOPLIST_KEY_SUPABASE_URL = "$(SUPABASE_URL)"; INFOPLIST_KEY_SUPABASE_PUBLISHABLE_KEY = "$(SUPABASE_PUBLISHABLE_KEY)"; PRODUCT_BUNDLE_IDENTIFIER = com.essenceharris.mylifeos.native.dev; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Debug; };
-		AB0000000000000000000004 /* Release app */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; MARKETING_VERSION = 0.1.0; PRODUCT_BUNDLE_IDENTIFIER = com.essenceharris.mylifeos.native.dev; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+		AB0000000000000000000004 /* Release app */ = {isa = XCBuildConfiguration; buildSettings = {CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; MARKETING_VERSION = 0.1.0; INFOPLIST_KEY_SUPABASE_URL = "$(SUPABASE_URL)"; INFOPLIST_KEY_SUPABASE_PUBLISHABLE_KEY = "$(SUPABASE_PUBLISHABLE_KEY)"; PRODUCT_BUNDLE_IDENTIFIER = com.essenceharris.mylifeos.native.dev; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
 		AB0000000000000000000005 /* Debug tests */ = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; PRODUCT_BUNDLE_IDENTIFIER = com.essenceharris.mylifeos.native.dev.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MyLifeOSNativeApp.app/MyLifeOSNativeApp"; }; name = Debug; };
 		AB0000000000000000000006 /* Release tests */ = {isa = XCBuildConfiguration; buildSettings = {BUNDLE_LOADER = "$(TEST_HOST)"; CODE_SIGN_STYLE = Automatic; GENERATE_INFOPLIST_FILE = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; PRODUCT_BUNDLE_IDENTIFIER = com.essenceharris.mylifeos.native.dev.tests; PRODUCT_NAME = "$(TARGET_NAME)"; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; TEST_HOST = "$(BUILT_PRODUCTS_DIR)/MyLifeOSNativeApp.app/MyLifeOSNativeApp"; }; name = Release; };
 		AB0000000000000000000007 /* Debug project config list marker */ = {isa = XCBuildConfiguration; buildSettings = {}; name = Debug; };
