@@ -6,6 +6,8 @@ on:
       - native-ipad-private-build
     paths:
       - "src/**"
+      - "backend/**"
+      - "tests/**"
       - "index.html"
       - "package.json"
       - "package-lock.json"
