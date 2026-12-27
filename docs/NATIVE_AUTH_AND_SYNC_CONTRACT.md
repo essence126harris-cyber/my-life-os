@@ -23,3 +23,23 @@ Current backend contract is authenticated `GET /api/workspace` and `PUT /api/wor
 - Authenticated GET and conflict-safe write tested with synthetic data.
 - Offline read/write behavior and reconnection merge tested without data loss.
 - Production React app/backend unchanged until all gates pass.
+
+## AppDeploy native handoff verification (2026-12-27)
+
+The reviewed AppDeploy public documentation describes:
+- The deployed-app browser SDK flow: `auth.getUser()` restores the browser session; `auth.signInWithRedirect()` redirects the current browser tab; `api.*` attaches the AppDeploy session credential after restoration.
+- OAuth 2.0 Device Authorization Grant for **custom MCP clients connecting to the AppDeploy MCP server**. That access token authorizes MCP calls; it is not documented as a deployed-app end-user session and must not be sent to `GET /api/workspace`.
+- No public native iOS end-user SDK or contract was found for `@appdeploy/client`: no native authorization endpoint/client identifier, callback URI, authorization-code exchange, PKCE rules, native session restore/refresh/revocation, Keychain storage guidance, or supported bearer transport for the existing app API.
+
+Apple's `ASWebAuthenticationSession` is only a generic mechanism for a provider-defined web authentication flow. It does not define AppDeploy's callback URI, token format, validation or API authorization. Therefore it is not sufficient evidence to implement the handoff.
+
+**Decision: native AppDeploy authentication remains blocked, not implemented.** Keep `UnconfiguredNativeAuthentication` as the safe provider until AppDeploy supplies the provider-specific contract in writing. Do not use the AppDeploy MCP device-code flow as an app login, do not copy browser cookies, and do not substitute Supabase identity.
+
+Provider confirmation required from `support@appdeploy.ai`:
+1. Is native iOS end-user authentication supported for deployed apps using `@appdeploy/client`?
+2. If supported, provide the official SDK/API and supported iOS user-agent.
+3. Provide exact authorize/token endpoints, client ID, scopes, PKCE requirements, redirect URI and callback validation rules.
+4. Specify session restore, refresh, revocation, logout, Keychain handling, and authenticated `/api/*` transport.
+5. Confirm that the resulting identity is the same AppDeploy `userId` used by the current React backend.
+
+Until those answers are received and validated against a synthetic account, no native authenticated workspace read or write is permitted.
