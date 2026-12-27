@@ -1,103 +1,61 @@
 import Foundation
 
-/// Lossless, read-only inventory of every top-level legacy React workspace field.
+/// Read-only field inventory for the original React workspace.
+/// The payload remains the authoritative import object; this view never mutates it.
 public struct MyLifeOSWorkspaceImportReview: Equatable, Sendable {
-    public struct Field: Equatable, Sendable {
+    public enum FieldKind: String, Equatable, Sendable { case collection, scalar, configuration, unknown }
+    public struct Field: Equatable, Sendable, Identifiable {
         public let key: String
-        public let kind: String
-        public let itemCount: Int?
-        public let preview: String
-        public let isSourceAudited: Bool
+        public let kind: FieldKind
         public let nativeArea: String
-    }
-
-    public struct Area: Equatable, Sendable {
-        public let key: String
-        public let recordCount: Int
+        public let valueType: String
+        public let recordCount: Int?
         public let isPresent: Bool
+        public let sourceJSON: String?
+        public var id: String { key }
     }
-
     public let fields: [Field]
-    public let areas: [Area]
     public let missingAuditedKeys: Set<String>
     public let unrecognizedKeys: Set<String>
 
     public init(payload: MyLifeOSWorkspacePayload) {
-        fields = payload.fields.keys.sorted().compactMap { key in
-            guard let value = payload.fields[key] else { return nil }
-            let kind: String
-            let itemCount: Int?
-            let preview: String
-            switch value {
-            case .array(let values):
-                kind = "Array"; itemCount = values.count; preview = "\(values.count) items"
-            case .object(let values):
-                kind = "Object"; itemCount = values.count; preview = "\(values.count) properties"
-            case .string(let value):
-                kind = "String"; itemCount = nil; preview = Self.preview(value)
-            case .integer(let value):
-                kind = "Integer"; itemCount = nil; preview = String(value)
-            case .number(let value):
-                kind = "Number"; itemCount = nil; preview = String(value)
-            case .bool(let value):
-                kind = "Boolean"; itemCount = nil; preview = String(value)
-            case .null:
-                kind = "Null"; itemCount = nil; preview = "null"
-            }
-            return Field(
-                key: key,
-                kind: kind,
-                itemCount: itemCount,
-                preview: preview,
-                isSourceAudited: MyLifeOSWorkspacePayload.sourceAuditedKeys.contains(key),
-                nativeArea: Self.nativeArea(for: key)
-            )
-        }
-
-        let collectionKeys = [
-            "races", "savedRecipes", "trips", "travelPlaces", "pantry",
-            "groceryItems", "tasks", "habits", "notes", "priorities",
-            "schedule", "bills", "weeklyMeals", "events", "photos",
-            "stickers", "tarotJournal", "tradingJournal", "tradingVideos",
-            "widgets", "navOrder", "hiddenNav"
+        let collections: Set<String> = ["races","savedRecipes","trips","travelPlaces","pantry","groceryItems","tasks","habits","notes","priorities","schedule","bills","weeklyMeals","events","photos","stickers","tarotJournal","tradingJournal","tradingVideos","widgets","navOrder","hiddenNav"]
+        let configurations: Set<String> = ["zodiac","bottom","theme","layout","animalPrint","updatedAt"]
+        let destinations: [String: String] = [
+            "races":"Running & fitness","savedRecipes":"Recipes","trips":"Travel","travelPlaces":"Travel",
+            "pantry":"Groceries","groceryItems":"Groceries","tasks":"Tasks & planner","habits":"Goals & habits",
+            "notes":"Notes","priorities":"Dashboard","water":"Wellness","savings":"Money","goal":"Money",
+            "miles":"Running & fitness","zodiac":"Tarot & horoscope","bottom":"Navigation","schedule":"Planner",
+            "bills":"Money","weeklyMeals":"Meal planner","events":"Planner","photos":"Scrapbook","stickers":"Scrapbook",
+            "tarotJournal":"Tarot & horoscope","tradingJournal":"Trading journal","tradingVideos":"Trading resources",
+            "theme":"Appearance","layout":"Appearance","animalPrint":"Appearance","widgets":"Dashboard",
+            "navOrder":"Navigation","hiddenNav":"Navigation","updatedAt":"Workspace metadata"
         ]
-        areas = collectionKeys.map { key in
+        fields = MyLifeOSWorkspacePayload.sourceAuditedKeys.union(payload.unrecognizedKeys).sorted().map { key in
             guard let value = payload.fields[key] else {
-                return Area(key: key, recordCount: 0, isPresent: false)
+                return Field(key:key,kind:.scalar,nativeArea:destinations[key] ?? "Unmapped legacy field",valueType:"Missing",recordCount:nil,isPresent:false,sourceJSON:nil)
             }
-            if case .array(let values) = value {
-                return Area(key: key, recordCount: values.count, isPresent: true)
+            let kind: FieldKind = collections.contains(key) ? .collection : (configurations.contains(key) ? .configuration : (MyLifeOSWorkspacePayload.sourceAuditedKeys.contains(key) ? .scalar : .unknown))
+            let type: String
+            let count: Int?
+            switch value {
+            case .object: type="Object"; count=kind == .collection ? 1 : nil
+            case .array(let values): type="Array"; count=values.count
+            case .string: type="String"; count=nil
+            case .integer: type="Integer"; count=nil
+            case .number: type="Number"; count=nil
+            case .bool: type="Boolean"; count=nil
+            case .null: type="Null"; count=nil
             }
-            return Area(key: key, recordCount: 0, isPresent: true)
+            let json = (try? JSONEncoder().encode(value)).flatMap { String(data:$0,encoding:.utf8) }
+            return Field(key:key,kind:kind,nativeArea:destinations[key] ?? "Unmapped legacy field",valueType:type,recordCount:count,isPresent:true,sourceJSON:json)
         }
         missingAuditedKeys = payload.missingAuditedKeys
         unrecognizedKeys = payload.unrecognizedKeys
     }
-
-    public var totalCollectionRecords: Int {
-        areas.reduce(0) { $0 + $1.recordCount }
-    }
-
-    private static func preview(_ value: String) -> String {
-        let compact = value.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-        return compact.count > 72 ? String(compact.prefix(72)) + "…" : compact
-    }
-
-    private static func nativeArea(for key: String) -> String {
-        let destinations: [String: String] = [
-            "races": "Running & fitness", "savedRecipes": "Recipes",
-            "trips": "Travel", "travelPlaces": "Travel", "pantry": "Groceries",
-            "groceryItems": "Groceries", "tasks": "Tasks", "habits": "Goals & habits",
-            "notes": "Notes", "priorities": "Today", "water": "Health & fitness",
-            "savings": "Money", "goal": "Money", "miles": "Health & fitness",
-            "zodiac": "Tarot & horoscope", "bottom": "Appearance",
-            "schedule": "Planner", "bills": "Money", "weeklyMeals": "Recipes",
-            "events": "Planner", "photos": "Personal", "stickers": "Personal",
-            "tarotJournal": "Tarot & horoscope", "tradingJournal": "Trading",
-            "tradingVideos": "Trading", "theme": "Appearance", "layout": "Appearance",
-            "animalPrint": "Appearance", "widgets": "Dashboard", "navOrder": "Navigation",
-            "hiddenNav": "Navigation", "updatedAt": "Metadata"
-        ]
-        return destinations[key] ?? "Retain verbatim · not yet mapped"
-    }
+    public var collectionFields: [Field] { fields.filter { $0.kind == .collection } }
+    public var nonCollectionFields: [Field] { fields.filter { $0.kind != .collection } }
+    public var totalCollectionRecords: Int { collectionFields.reduce(0) { $0 + ($1.recordCount ?? 0) } }
+    public var presentFieldCount: Int { fields.filter(\.isPresent).count }
+    public var missingFieldCount: Int { fields.filter { !$0.isPresent }.count }
 }
