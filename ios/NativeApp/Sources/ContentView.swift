@@ -54,7 +54,7 @@ struct ContentView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityIdentifier("workspace.sidebar.\\(section)")
+                        .accessibilityIdentifier("workspace.sidebar.\(section)")
                         .accessibilityAddTraits(selection == section ? .isSelected : [])
                     }
                 }
@@ -815,17 +815,17 @@ private enum LegacyReviewError: Error { case tooLarge }
 
 private struct LegacyWorkspaceReviewScreen: View {
     let payload: MyLifeOSWorkspacePayload
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     private var review: MyLifeOSWorkspaceImportReview { MyLifeOSWorkspaceImportReview(payload: payload) }
 
     var body: some View {
         NavigationStack {
             List {
                 Section("Import snapshot") {
-                    LabeledContent("Fields present", value: "\\(review.presentFieldCount)")
-                    LabeledContent("Audited fields missing", value: "\\(review.missingFieldCount)")
-                    LabeledContent("Unrecognized fields retained", value: "\\(review.unrecognizedKeys.count)")
-                    LabeledContent("Collection records", value: "\\(review.totalCollectionRecords)")
+                    LabeledContent("Fields present", value: "\(review.presentFieldCount)")
+                    LabeledContent("Audited fields missing", value: "\(review.missingFieldCount)")
+                    LabeledContent("Unrecognized fields retained", value: "\(review.unrecognizedKeys.count)")
+                    LabeledContent("Collection records", value: "\(review.totalCollectionRecords)")
                     Text("Read-only preview. Nothing is imported, merged, or uploaded from this screen.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -864,7 +864,7 @@ private struct LegacyWorkspaceReviewScreen: View {
             }
             HStack {
                 Text(field.kind.rawValue.capitalized)
-                if let count = field.recordCount { Text("· \\(count) records") }
+                if let count = field.recordCount { Text("· \(count) records") }
                 if field.kind == .unknown { Text("· preserved as unknown") }
             }
             .font(.caption2).foregroundStyle(.secondary)
