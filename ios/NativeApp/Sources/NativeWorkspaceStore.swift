@@ -240,16 +240,23 @@ final class NativeWorkspaceStore: ObservableObject {
 }
 
 enum NativeWorkspaceSection: String, CaseIterable, Identifiable {
-    case overview
-    case tasks
-    case notes
-    case roadmap
-    case importReview
+    case overview, planner, habits, money, fitness, trading, personal
+    case recipes, groceries, travel, mystical, tasks, notes, roadmap, importReview
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .overview: "Today"
+        case .planner: "Planner"
+        case .habits: "Goals & Habits"
+        case .money: "Money"
+        case .fitness: "Health & Fitness"
+        case .trading: "Trading"
+        case .personal: "Personal"
+        case .recipes: "Recipes"
+        case .groceries: "Groceries"
+        case .travel: "Travel"
+        case .mystical: "Tarot & Horoscope"
         case .tasks: "Tasks"
         case .notes: "Notes"
         case .roadmap: "Workspace"
@@ -259,6 +266,16 @@ enum NativeWorkspaceSection: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .overview: "square.grid.2x2"
+        case .planner: "calendar"
+        case .habits: "target"
+        case .money: "creditcard"
+        case .fitness: "figure.run"
+        case .trading: "chart.line.uptrend.xyaxis"
+        case .personal: "book.closed"
+        case .recipes: "fork.knife"
+        case .groceries: "basket"
+        case .travel: "airplane"
+        case .mystical: "sparkles"
         case .tasks: "checklist"
         case .notes: "note.text"
         case .roadmap: "square.stack.3d.up"
