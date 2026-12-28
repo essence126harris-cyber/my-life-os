@@ -79,6 +79,7 @@ struct ContentView: View {
             .environmentObject(syncCoordinator)
             .environmentObject(authentication)
             .background(LifePalette.ink.ignoresSafeArea())
+                .accessibilityIdentifier("workspace.detail")
         }
         .navigationSplitViewStyle(.balanced)
         .tint(LifePalette.bronze)
@@ -160,6 +161,7 @@ private struct TodayView: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .background(LifePalette.ink)
+        .accessibilityIdentifier("dashboard.scroll")
         .navigationTitle("Today")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -598,6 +600,7 @@ private struct TasksView: View {
         }
         .scrollContentBackground(.hidden)
         .background(LifePalette.ink)
+        .accessibilityIdentifier("tasks.list")
         .navigationTitle("Tasks")
     }
 
@@ -639,6 +642,7 @@ private struct NotesView: View {
         }
         .scrollContentBackground(.hidden)
         .background(LifePalette.ink)
+        .accessibilityIdentifier("notes.list")
         .navigationTitle("Notes")
     }
 }
@@ -723,6 +727,7 @@ private struct WorkspaceRoadmapView: View {
         }
         .scrollContentBackground(.hidden)
         .background(LifePalette.ink)
+        .accessibilityIdentifier("workspace.roadmap.list")
         .navigationTitle("Workspace")
         .fileExporter(isPresented: $showingExporter, document: backupDocument, contentType: .json, defaultFilename: "MyLifeOS-Recovery-Backup") { result in
             if case .failure = result { showStatus("Backup export failed.") }
