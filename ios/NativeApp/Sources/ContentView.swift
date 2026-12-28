@@ -73,8 +73,9 @@ struct ContentView: View {
                 case .notes: NotesView()
                 case .roadmap: WorkspaceRoadmapView()
                 case .importReview: LegacyWorkspaceReviewView()
+                case .recipes: NativeRecipesView()
                 case .planner, .habits, .money, .fitness, .trading, .personal,
-                     .recipes, .groceries, .travel, .mystical:
+                     .groceries, .travel, .mystical:
                     NativeFeatureSectionView(section: selection ?? .overview)
                 }
             }
