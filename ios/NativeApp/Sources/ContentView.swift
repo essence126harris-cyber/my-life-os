@@ -183,8 +183,13 @@ private struct TodayView: View {
                 legacyReviewError = "The selected JSON could not be reviewed. No workspace data was changed."
             }
         }
-        .sheet(item: $legacyPayload) { payload in
-            LegacyWorkspaceReviewScreen(payload: payload)
+        .sheet(isPresented: Binding(
+            get: { legacyPayload != nil },
+            set: { if !$0 { legacyPayload = nil } }
+        )) {
+            if let payload = legacyPayload {
+                LegacyWorkspaceReviewScreen(payload: payload)
+            }
         }
         .alert("Legacy workspace review", isPresented: Binding(
             get: { legacyReviewError != nil },
