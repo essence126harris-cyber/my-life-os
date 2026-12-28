@@ -1,0 +1,177 @@
+import SwiftUI
+import Foundation
+
+private struct GroceryItem: Identifiable, Codable {
+    var id = UUID()
+    var name: String
+    var quantity = 1
+    var upc: String? = nil
+    var price: Decimal? = nil
+}
+private struct KrogerProducts: Decodable {
+    struct Product: Decodable, Identifiable {
+        struct Item: Decodable { struct Price: Decodable { let regular: Double? }; let price: Price? }
+        let productId: String?
+        let upc: String?
+        let description: String?
+        let items: [Item]?
+        var id: String { productId ?? upc ?? description ?? "unknown" }
+        var regularPrice: Decimal? { items?.first?.price?.regular.map { Decimal($0) } }
+    }
+    let data: [Product]
+}
+private struct KrogerLocations: Decodable {
+    struct Location: Decodable, Identifiable {
+        struct Address: Decodable { let addressLine1: String?; let city: String?; let state: String? }
+        let locationId: String; let name: String?; let address: Address?
+        var id: String { locationId }
+        var title: String { [name,address?.addressLine1,address?.city,address?.state].compactMap{$0}.joined(separator:" · ") }
+    }
+    let data: [Location]
+}
+struct NativeGroceriesView: View {
+    @State private var items = Self.load()
+    @State private var zip = ""
+    @State private var term = ""
+    @State private var stores: [KrogerLocations.Location] = []
+    @State private var storeID = ""
+    @State private var products: [KrogerProducts.Product] = []
+    @State private var busy = false
+    @State private var error: String?
+    @State private var addName = ""
+    @State private var showAdd = false
+    @State private var showReview = false
+    private static let key = "native.groceries.list.v1"
+    private static func load() -> [GroceryItem] {
+        guard let data = UserDefaults.standard.data(forKey:key),
+              let decoded = try? JSONDecoder().decode([GroceryItem].self,from:data) else { return [] }
+        return decoded
+    }
+    private func save() { if let data = try? JSONEncoder().encode(items) { UserDefaults.standard.set(data,forKey:Self.key) } }
+    private var total: Decimal { items.reduce(.zero) { $0 + ($1.price ?? .zero) * Decimal($1.quantity) } }
+    private var bronze: Color { Color(red:0.73,green:0.56,blue:0.37) }
+    private var panel: Color { Color.white.opacity(0.055) }
+    var body: some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:20) {
+                VStack(alignment:.leading,spacing:8) {
+                    Text("MY LIFE OS  /  GROCERIES").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(bronze)
+                    Text("The weekly shop, made simple.").font(.system(size:35,design:.serif)).foregroundStyle(Color(red:0.94,green:0.89,blue:0.82))
+                    Text("Build your list and check prices at your selected Kroger store.").font(.subheadline).foregroundStyle(.secondary)
+                }
+                VStack(alignment:.leading,spacing:12) {
+                    heading("YOUR KROGER STORE","storefront")
+                    HStack {
+                        TextField("ZIP code",text:$zip).keyboardType(.numberPad).textFieldStyle(.roundedBorder).frame(maxWidth:160)
+                        Button("Find stores") { Task { await findStores() } }.buttonStyle(.borderedProminent).tint(bronze).disabled(zip.count != 5 || busy)
+                    }
+                    if !stores.isEmpty {
+                        Picker("Store",selection:$storeID) {
+                            Text("Choose a store").tag("")
+                            ForEach(stores) { Text($0.title).tag($0.locationId) }
+                        }.tint(.white)
+                    } else { Text("Choose a store for local product search and pricing.").font(.caption).foregroundStyle(.secondary) }
+                }.padding(18).background(panel,in:RoundedRectangle(cornerRadius:16))
+                VStack(alignment:.leading,spacing:12) {
+                    heading("FIND PRODUCTS","magnifyingglass")
+                    HStack {
+                        TextField("Search Kroger products",text:$term).textFieldStyle(.roundedBorder).onSubmit { Task { await search() } }
+                        Button { Task { await search() } } label: { Image(systemName:"arrow.right") }.buttonStyle(.borderedProminent).tint(bronze).disabled(storeID.isEmpty || term.isEmpty || busy)
+                    }
+                    ForEach(products) { product in
+                        HStack {
+                            VStack(alignment:.leading) {
+                                Text(product.description ?? "Kroger product").foregroundStyle(.white)
+                                Text(product.regularPrice.map(Self.money) ?? "Price unavailable").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button("Add") { add(product) }.buttonStyle(.bordered).tint(bronze)
+                        }.padding(.vertical,4)
+                    }
+                    if products.isEmpty { Text("Search results appear here after selecting a store.").font(.caption).foregroundStyle(.secondary) }
+                }.padding(18).background(panel,in:RoundedRectangle(cornerRadius:16))
+                VStack(alignment:.leading,spacing:12) {
+                    HStack { heading("GROCERY LIST","basket"); Spacer(); Button("Add item") { addName="";showAdd=true } }
+                    if items.isEmpty { Text("Your grocery list is ready when you are.").foregroundStyle(.secondary) }
+                    ForEach(items) { item in
+                        HStack {
+                            VStack(alignment:.leading) {
+                                Text(item.name).foregroundStyle(.white)
+                                if let price=item.price { Text(Self.money(price)).font(.caption).foregroundStyle(.secondary) }
+                            }
+                            Spacer()
+                            Button { change(item,-1) } label:{Image(systemName:"minus.circle")}.disabled(item.quantity<=1)
+                            Text("\(item.quantity)").monospacedDigit()
+                            Button { change(item,1) } label:{Image(systemName:"plus.circle")}
+                            Button(role:.destructive) { items.removeAll{$0.id==item.id};save() } label:{Image(systemName:"trash")}
+                        }.font(.subheadline)
+                    }
+                    HStack { Text("\(items.count) items"); Spacer(); Text("Estimated "+Self.money(total)).fontWeight(.semibold) }.font(.caption).foregroundStyle(.secondary)
+                    Button { showReview=true } label:{Label("Review Kroger cart",systemImage:"cart")}.buttonStyle(.borderedProminent).tint(bronze).disabled(items.isEmpty)
+                }.padding(18).background(panel,in:RoundedRectangle(cornerRadius:16))
+                if let error { Text(error).font(.footnote).foregroundStyle(.orange) }
+            }.padding(24).frame(maxWidth:1000,alignment:.leading).frame(maxWidth:.infinity,alignment:.topLeading)
+        }.background(Color(red:0.055,green:0.047,blue:0.05)).navigationTitle("Groceries")
+        .sheet(isPresented:$showAdd) {
+            NavigationStack {
+                Form { TextField("Grocery item",text:$addName) }.navigationTitle("Add grocery")
+                    .toolbar {
+                        ToolbarItem(placement:.cancellationAction) { Button("Cancel"){showAdd=false} }
+                        ToolbarItem(placement:.confirmationAction) {
+                            Button("Add") {
+                                let value=addName.trimmingCharacters(in:.whitespacesAndNewlines)
+                                if !value.isEmpty { items.append(GroceryItem(name:value));save() }
+                                showAdd=false
+                            }.disabled(addName.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+            }.presentationDetents([.medium])
+        }
+        .sheet(isPresented:$showReview) {
+            NavigationStack {
+                List {
+                    Section("Review quantities") {
+                        ForEach(items) { item in HStack { Text(item.name+" × \(item.quantity)"); Spacer(); Text(item.price.map{Self.money($0*Decimal(item.quantity))} ?? "—") } }
+                    }
+                    Section { Text("Customer Kroger authorization and confirmed cart submission are not connected yet. This review sends no items to Kroger.") }
+                    Section { HStack { Text("Estimated subtotal"); Spacer(); Text(Self.money(total)) } }
+                }.navigationTitle("Cart review").toolbar { ToolbarItem(placement:.confirmationAction){Button("Done"){showReview=false}} }
+            }.presentationDetents([.medium,.large])
+        }
+    }
+    private func heading(_ title:String,_ icon:String)->some View { Label(title,systemImage:icon).font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(bronze) }
+    private static func money(_ value:Decimal)->String { let f=NumberFormatter();f.numberStyle = .currency;return f.string(from:value as NSDecimalNumber) ?? "$0.00" }
+    private func change(_ item:GroceryItem,_ delta:Int) { guard let i=items.firstIndex(where:{$0.id==item.id}) else{return};items[i].quantity=min(99,max(1,items[i].quantity+delta));save() }
+    private func add(_ product:KrogerProducts.Product) {
+        let title=product.description ?? "Kroger product"
+        if let i=items.firstIndex(where:{ (product.upc != nil && $0.upc==product.upc) || $0.name.localizedCaseInsensitiveCompare(title)==.orderedSame }) {
+            items[i].quantity=min(99,items[i].quantity+1);items[i].price=product.regularPrice ?? items[i].price
+        } else { items.append(GroceryItem(name:title,upc:product.upc,price:product.regularPrice)) }
+        save()
+    }
+    private func url(_ action:String,_ parameters:[String:String])->URL? {
+        guard let base=NativeRuntimeConfiguration.supabaseURL,NativeRuntimeConfiguration.canAccessBackend else {error="Supabase project URL and publishable key are not configured.";return nil}
+        var c=URLComponents(url:base.appendingPathComponent("functions/v1/kroger-catalog"),resolvingAgainstBaseURL:false)
+        c?.queryItems=[URLQueryItem(name:"action",value:action)]+parameters.map{URLQueryItem(name:$0.key,value:$0.value)}
+        return c?.url
+    }
+    private func fetch(_ url:URL) async throws->Data {
+        guard let key=NativeRuntimeConfiguration.supabasePublishableKey else{throw URLError(.userAuthenticationRequired)}
+        var r=URLRequest(url:url);r.setValue(key,forHTTPHeaderField:"apikey");r.setValue("Bearer "+key,forHTTPHeaderField:"Authorization")
+        let (data,response)=try await URLSession.shared.data(for:r)
+        guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else{throw URLError(.badServerResponse)}
+        return data
+    }
+    private func findStores() async {
+        guard let target=url("locations",["zipCode":zip]) else{return}
+        await run { let data=try await fetch(target);stores=try JSONDecoder().decode(KrogerLocations.self,from:data).data;if storeID.isEmpty{storeID=stores.first?.locationId ?? ""} }
+    }
+    private func search() async {
+        guard let target=url("products",["term":term,"locationId":storeID]) else{return}
+        await run { let data=try await fetch(target);products=try JSONDecoder().decode(KrogerProducts.self,from:data).data }
+    }
+    private func run(_ work:() async throws->Void) async {
+        busy=true;error=nil;defer{busy=false}
+        do{try await work()}catch{error="Kroger catalog is unavailable. Verify the Supabase Edge Function is deployed and try again."}
+    }
+}
