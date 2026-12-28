@@ -19,7 +19,7 @@ private struct HomeDevice: Identifiable, Codable, Equatable {
     var isOn: Bool
 }
 
-private struct NativeHomeView: View {
+struct NativeHomeView: View {
     @AppStorage("native.home.devices.v1") private var storedDevices = ""
     @State private var showingAdd = false
     @State private var filter = "All"
@@ -145,7 +145,7 @@ private struct AddHomeDeviceSheet: View {
     }
 }
 
-private struct NativeAppleCalendarView: View {
+struct NativeAppleCalendarView: View {
     @EnvironmentObject private var workspace: NativeWorkspaceStore
     @State private var store = EKEventStore()
     @State private var events: [EKEvent] = []
