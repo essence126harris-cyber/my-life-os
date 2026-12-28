@@ -131,9 +131,9 @@ private struct TodayView: View {
             VStack(alignment: .leading, spacing: 22) {
                 header
                 HStack(spacing: 12) {
-                    MetricTile(title: "OPEN TASKS", value: "\(outstandingTasks.count)", symbol: "checklist", accent: LifePalette.bronze)
-                    MetricTile(title: "NOTES SAVED", value: "\(workspace.notes.count)", symbol: "note.text", accent: LifePalette.rose)
-                    MetricTile(title: "COMPLETED", value: "\(workspace.tasks.filter(\.isComplete).count)", symbol: "checkmark.seal", accent: LifePalette.cream)
+                    MetricTile(title: "OPEN TASKS", value: "\(outstandingTasks.count)", symbol: "checklist", accent: LifePalette.bronze).accessibilityIdentifier("dashboard.metric.openTasks")
+                    MetricTile(title: "NOTES SAVED", value: "\(workspace.notes.count)", symbol: "note.text", accent: LifePalette.rose).accessibilityIdentifier("dashboard.metric.notesSaved")
+                    MetricTile(title: "COMPLETED", value: "\(workspace.tasks.filter(\.isComplete).count)", symbol: "checkmark.seal", accent: LifePalette.cream).accessibilityIdentifier("dashboard.metric.completed")
                 }
 
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 14) {
@@ -203,6 +203,7 @@ private struct TodayView: View {
         }
         .sheet(item: $activeEditor) { editor in
             DashboardRecordEditor(editor: editor).environmentObject(workspace)
+                .accessibilityIdentifier("dashboard.editor.sheet")
         }
     }
 
@@ -264,6 +265,7 @@ private struct TodayView: View {
             }
             Button { activeEditor = .schedule } label: { Label("Edit schedule", systemImage: "plus") }
                 .font(.caption.weight(.semibold))
+                .accessibilityIdentifier("dashboard.editor.schedule")
         }
     }
 
@@ -288,6 +290,7 @@ private struct TodayView: View {
             }
             Button { activeEditor = .calendar } label: { Label("Add event", systemImage: "plus") }
                 .font(.caption.weight(.semibold))
+                .accessibilityIdentifier("dashboard.editor.calendar")
         }
     }
 
@@ -334,7 +337,9 @@ private struct TodayView: View {
             }
             HStack {
                 Button("Savings") { activeEditor = .savings }
+                    .accessibilityIdentifier("dashboard.editor.savings")
                 Button("Add bill") { activeEditor = .bill }
+                    .accessibilityIdentifier("dashboard.editor.bill")
             }.font(.caption.weight(.semibold))
         }
     }
@@ -352,6 +357,7 @@ private struct TodayView: View {
                 Spacer()
                 Button("Log run") { activeEditor = .wellness }
                     .font(.caption.weight(.semibold))
+                    .accessibilityIdentifier("dashboard.editor.wellness")
             }
         }
     }
@@ -432,6 +438,7 @@ private struct DashboardRecordEditor: View {
                 }
             }
             .navigationTitle(editor.title)
+            .accessibilityIdentifier("dashboard.editor.form")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
