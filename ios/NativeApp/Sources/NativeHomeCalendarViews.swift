@@ -1,6 +1,16 @@
 import EventKit
 import SwiftUI
 
+private enum NativeLifePalette {
+    static let ink = Color(red: 0.055, green: 0.047, blue: 0.050)
+    static let panel = Color(red: 0.105, green: 0.087, blue: 0.086)
+    static let panelRaised = Color(red: 0.145, green: 0.116, blue: 0.112)
+    static let bronze = Color(red: 0.73, green: 0.56, blue: 0.37)
+    static let rose = Color(red: 0.72, green: 0.43, blue: 0.48)
+    static let cream = Color(red: 0.94, green: 0.89, blue: 0.82)
+    static let muted = Color(red: 0.66, green: 0.61, blue: 0.57)
+}
+
 private struct HomeDevice: Identifiable, Codable, Equatable {
     var id: UUID = UUID()
     var name: String
@@ -31,9 +41,9 @@ private struct NativeHomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("MY LIFE OS  /  HOME").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
-                    Text("A calmer home, at a glance.").font(.system(size: 36, design: .serif)).foregroundStyle(LifePalette.cream)
-                    Text("Keep your rooms and smart-home equipment organized in one place.").font(.subheadline).foregroundStyle(LifePalette.muted)
+                    Text("MY LIFE OS  /  HOME").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(NativeLifePalette.bronze)
+                    Text("A calmer home, at a glance.").font(.system(size: 36, design: .serif)).foregroundStyle(NativeLifePalette.cream)
+                    Text("Keep your rooms and smart-home equipment organized in one place.").font(.subheadline).foregroundStyle(NativeLifePalette.muted)
                 }
                 HStack(spacing: 12) {
                     homeMetric("SAVED DEVICES", value: "\(devices.count)", symbol: "square.grid.2x2")
@@ -41,15 +51,15 @@ private struct NativeHomeView: View {
                     homeMetric("MARKED ON", value: "\(devices.filter(\.isOn).count)", symbol: "power")
                 }
                 HStack {
-                    Text("YOUR HOME").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+                    Text("YOUR HOME").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(NativeLifePalette.bronze)
                     Spacer()
-                    Button { showingAdd = true } label: { Label("Add device", systemImage: "plus") }.tint(LifePalette.bronze)
+                    Button { showingAdd = true } label: { Label("Add device", systemImage: "plus") }.tint(NativeLifePalette.bronze)
                 }
                 if devices.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Start with your first device.").font(.system(size: 22, design: .serif)).foregroundStyle(LifePalette.cream)
-                        Text("Add lights, plugs, cameras, thermostats and other equipment, then organize them by room.").font(.subheadline).foregroundStyle(LifePalette.muted)
-                    }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+                        Text("Start with your first device.").font(.system(size: 22, design: .serif)).foregroundStyle(NativeLifePalette.cream)
+                        Text("Add lights, plugs, cameras, thermostats and other equipment, then organize them by room.").font(.subheadline).foregroundStyle(NativeLifePalette.muted)
+                    }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(NativeLifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
@@ -57,8 +67,8 @@ private struct NativeHomeView: View {
                                 Button(room) { filter = room }
                                     .font(.caption.weight(.semibold))
                                     .padding(.horizontal, 14).padding(.vertical, 9)
-                                    .background(filter == room ? LifePalette.bronze : LifePalette.panel, in: Capsule())
-                                    .foregroundStyle(filter == room ? LifePalette.ink : LifePalette.cream)
+                                    .background(filter == room ? NativeLifePalette.bronze : NativeLifePalette.panel, in: Capsule())
+                                    .foregroundStyle(filter == room ? NativeLifePalette.ink : NativeLifePalette.cream)
                             }
                         }
                     }
@@ -67,45 +77,45 @@ private struct NativeHomeView: View {
                             VStack(alignment: .leading, spacing: 12) {
                                 HStack {
                                     Image(systemName: device.kind == "Camera" ? "video" : device.kind == "Thermostat" ? "thermometer.medium" : device.kind == "Light" ? "lightbulb" : "powerplug")
-                                        .font(.title2).foregroundStyle(LifePalette.bronze)
+                                        .font(.title2).foregroundStyle(NativeLifePalette.bronze)
                                     Spacer()
                                     Button {
                                         var updated = devices
                                         if let index = updated.firstIndex(where: { $0.id == device.id }) { updated[index].isOn.toggle(); save(updated) }
                                     } label: {
                                         Image(systemName: device.isOn ? "power.circle.fill" : "power.circle")
-                                            .font(.title2).foregroundStyle(device.isOn ? LifePalette.bronze : LifePalette.muted)
+                                            .font(.title2).foregroundStyle(device.isOn ? NativeLifePalette.bronze : NativeLifePalette.muted)
                                     }.accessibilityLabel(device.isOn ? "Mark \(device.name) off" : "Mark \(device.name) on")
                                 }
-                                Text(device.name).font(.headline).foregroundStyle(LifePalette.cream).lineLimit(2)
-                                Text("\(device.room)  ·  \(device.kind)").font(.caption).foregroundStyle(LifePalette.muted)
+                                Text(device.name).font(.headline).foregroundStyle(NativeLifePalette.cream).lineLimit(2)
+                                Text("\(device.room)  ·  \(device.kind)").font(.caption).foregroundStyle(NativeLifePalette.muted)
                                 HStack {
-                                    Text(device.isOn ? "Marked on" : "Marked off").font(.caption2.weight(.semibold)).foregroundStyle(LifePalette.bronze)
+                                    Text(device.isOn ? "Marked on" : "Marked off").font(.caption2.weight(.semibold)).foregroundStyle(NativeLifePalette.bronze)
                                     Spacer()
                                     Menu {
                                         Button("Delete device", role: .destructive) { save(devices.filter { $0.id != device.id }) }
-                                    } label: { Image(systemName: "ellipsis").foregroundStyle(LifePalette.muted) }
+                                    } label: { Image(systemName: "ellipsis").foregroundStyle(NativeLifePalette.muted) }
                                 }
-                            }.padding(16).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                            }.padding(16).background(NativeLifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
                         }
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("SMART-HOME CONNECTIONS", systemImage: "dot.radiowaves.left.and.right").font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(LifePalette.bronze)
-                    Text("Device list and status are stored locally on this iPad. Live controls for Ring, Alexa, smart plugs, cameras and thermostats require their respective supported integrations and account authorization; this screen does not claim to control them yet.").font(.subheadline).foregroundStyle(LifePalette.muted)
-                }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                    Label("SMART-HOME CONNECTIONS", systemImage: "dot.radiowaves.left.and.right").font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(NativeLifePalette.bronze)
+                    Text("Device list and status are stored locally on this iPad. Live controls for Ring, Alexa, smart plugs, cameras and thermostats require their respective supported integrations and account authorization; this screen does not claim to control them yet.").font(.subheadline).foregroundStyle(NativeLifePalette.muted)
+                }.padding(18).background(NativeLifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
             }.padding(26).frame(maxWidth: 1080, alignment: .leading)
-        }.background(LifePalette.ink).navigationTitle("Home & Devices")
+        }.background(NativeLifePalette.ink).navigationTitle("Home & Devices")
          .sheet(isPresented: $showingAdd) { AddHomeDeviceSheet { name, room, kind in save(devices + [HomeDevice(name: name, room: room, kind: kind, isOn: false)]) } }
          .accessibilityIdentifier("workspace.section.home")
     }
 
     private func homeMetric(_ title: String, value: String, symbol: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: symbol).foregroundStyle(LifePalette.bronze)
-            Text(value).font(.system(size: 25, design: .serif)).foregroundStyle(LifePalette.cream)
-            Text(title).font(.caption2.weight(.semibold)).tracking(0.8).foregroundStyle(LifePalette.muted)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(14).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
+            Image(systemName: symbol).foregroundStyle(NativeLifePalette.bronze)
+            Text(value).font(.system(size: 25, design: .serif)).foregroundStyle(NativeLifePalette.cream)
+            Text(title).font(.caption2.weight(.semibold)).tracking(0.8).foregroundStyle(NativeLifePalette.muted)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(14).background(NativeLifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
     }
 }
 
@@ -123,7 +133,7 @@ private struct AddHomeDeviceSheet: View {
                 TextField("Device name", text: $name)
                 Picker("Room", selection: $room) { ForEach(rooms, id: \.self) { Text($0) } }
                 Picker("Type", selection: $kind) { ForEach(kinds, id: \.self) { Text($0) } }
-            }.scrollContentBackground(.hidden).background(LifePalette.ink)
+            }.scrollContentBackground(.hidden).background(NativeLifePalette.ink)
              .navigationTitle("Add device").toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -136,52 +146,71 @@ private struct AddHomeDeviceSheet: View {
 }
 
 private struct NativeAppleCalendarView: View {
+    @EnvironmentObject private var workspace: NativeWorkspaceStore
     @State private var store = EKEventStore()
     @State private var events: [EKEvent] = []
     @State private var message = "Apple Calendar is not connected yet."
     @State private var hasFullAccess = false
     @State private var showingAdd = false
+    @State private var isSyncing = false
+
+    private let markerPrefix = "[MyLifeOS Planner ID:"
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("MY LIFE OS  /  CALENDAR").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
-                    Text("Your schedule, together.").font(.system(size: 36, design: .serif)).foregroundStyle(LifePalette.cream)
-                    Text("Connect Apple Calendar when you're ready. Your existing My Life OS Planner stays intact.").font(.subheadline).foregroundStyle(LifePalette.muted)
+                    Text("MY LIFE OS  /  CALENDAR").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(NativeLifePalette.bronze)
+                    Text("Your schedule, together.").font(.system(size: 36, design: .serif)).foregroundStyle(NativeLifePalette.cream)
+                    Text("Connect Apple Calendar to bring Planner events together without replacing your existing schedule.").font(.subheadline).foregroundStyle(NativeLifePalette.muted)
                 }
                 VStack(alignment: .leading, spacing: 12) {
-                    Label("APPLE CALENDAR ACCESS", systemImage: "calendar.badge.clock").font(.caption.weight(.semibold)).tracking(1.3).foregroundStyle(LifePalette.bronze)
-                    Text(message).font(.subheadline).foregroundStyle(LifePalette.cream)
+                    Label("APPLE CALENDAR ACCESS", systemImage: "calendar.badge.clock").font(.caption.weight(.semibold)).tracking(1.3).foregroundStyle(NativeLifePalette.bronze)
+                    Text(message).font(.subheadline).foregroundStyle(NativeLifePalette.cream)
                     HStack {
                         Button("Connect Apple Calendar") { Task { await requestAccess() } }
-                            .buttonStyle(.borderedProminent).tint(LifePalette.bronze).foregroundStyle(LifePalette.ink)
+                            .buttonStyle(.borderedProminent).tint(NativeLifePalette.bronze).foregroundStyle(NativeLifePalette.ink)
                         if hasFullAccess {
-                            Button { loadEvents() } label: { Label("Refresh", systemImage: "arrow.clockwise") }.tint(LifePalette.bronze)
+                            Button { loadEvents() } label: { Label("Refresh", systemImage: "arrow.clockwise") }.tint(NativeLifePalette.bronze)
                         }
                     }
-                }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                }.padding(18).background(NativeLifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+
                 if hasFullAccess {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("PLANNER INTEGRATION", systemImage: "arrow.left.arrow.right").font(.caption.weight(.semibold)).tracking(1.3).foregroundStyle(NativeLifePalette.bronze)
+                        Text("\(workspace.calendarEntries.count) Planner events are saved in My Life OS. Import brings eligible Apple Calendar events into Planner; Export creates or updates matching My Life OS events in your default Apple calendar.").font(.subheadline).foregroundStyle(NativeLifePalette.muted)
+                        HStack(spacing: 10) {
+                            Button { importAppleEvents() } label: { Label("Import to Planner", systemImage: "arrow.down.to.line") }
+                                .buttonStyle(.borderedProminent).tint(NativeLifePalette.bronze).foregroundStyle(NativeLifePalette.ink)
+                                .disabled(isSyncing)
+                            Button { exportPlannerEvents() } label: { Label("Export Planner", systemImage: "arrow.up.to.line") }
+                                .buttonStyle(.bordered).tint(NativeLifePalette.bronze)
+                                .disabled(isSyncing || store.defaultCalendarForNewEvents == nil)
+                        }
+                        Text("Imports the next 90 days. Exports saved Planner events. A private ID marker prevents duplicate exports; events are not deleted from either calendar by sync.").font(.caption).foregroundStyle(NativeLifePalette.muted)
+                    }.padding(18).background(NativeLifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+
                     HStack {
-                        Text("UPCOMING EVENTS").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+                        Text("UPCOMING APPLE EVENTS").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(NativeLifePalette.bronze)
                         Spacer()
-                        Button { showingAdd = true } label: { Label("Add event", systemImage: "plus") }.tint(LifePalette.bronze)
+                        Button { showingAdd = true } label: { Label("Add event", systemImage: "plus") }.tint(NativeLifePalette.bronze)
                     }
                     if events.isEmpty {
-                        Text("No upcoming events in the next 30 days.").font(.subheadline).foregroundStyle(LifePalette.muted).padding(18)
+                        Text("No upcoming events in the next 30 days.").font(.subheadline).foregroundStyle(NativeLifePalette.muted).padding(18)
                     } else {
                         ForEach(events, id: \.eventIdentifier) { event in
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(event.title ?? "Untitled event").font(.headline).foregroundStyle(LifePalette.cream)
-                                Text(event.startDate.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(LifePalette.bronze)
-                                if let calendarTitle = event.calendar?.title { Text(calendarTitle).font(.caption2).foregroundStyle(LifePalette.muted) }
-                            }.frame(maxWidth: .infinity, alignment: .leading).padding(15).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
+                                Text(event.title ?? "Untitled event").font(.headline).foregroundStyle(NativeLifePalette.cream)
+                                Text(event.startDate.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(NativeLifePalette.bronze)
+                                if let calendarTitle = event.calendar?.title { Text(calendarTitle).font(.caption2).foregroundStyle(NativeLifePalette.muted) }
+                            }.frame(maxWidth: .infinity, alignment: .leading).padding(15).background(NativeLifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
                         }
                     }
                 }
-                Text("Permission is requested only when you tap Connect. My Life OS reads events after full calendar access is granted and writes new events only when you choose Add event.").font(.caption).foregroundStyle(LifePalette.muted)
+                Text("Permission is requested only when you tap Connect. Import and export are separate actions you control. Planner events remain stored locally and in your existing My Life OS workspace sync.").font(.caption).foregroundStyle(NativeLifePalette.muted)
             }.padding(26).frame(maxWidth: 1000, alignment: .leading)
-        }.background(LifePalette.ink).navigationTitle("Apple Calendar")
+        }.background(NativeLifePalette.ink).navigationTitle("Apple Calendar")
          .task { updateAuthorizationState() }
          .sheet(isPresented: $showingAdd) { AddAppleEventSheet { title, date in saveEvent(title: title, date: date) } }
          .accessibilityIdentifier("workspace.section.calendar")
@@ -191,7 +220,7 @@ private struct NativeAppleCalendarView: View {
         let status = EKEventStore.authorizationStatus(for: .event)
         if #available(iOS 17.0, *) { hasFullAccess = status == .fullAccess }
         else { hasFullAccess = status == .authorized }
-        if hasFullAccess { message = "Connected. Upcoming events are available on this device." }
+        if hasFullAccess { message = "Connected. Your Planner can now import and export events." }
         else if status == .denied || status == .restricted { message = "Calendar access is denied or restricted. You can change this in iPad Settings." }
     }
 
@@ -201,7 +230,7 @@ private struct NativeAppleCalendarView: View {
             if #available(iOS 17.0, *) { granted = try await store.requestFullAccessToEvents() }
             else { granted = try await store.requestAccess(to: .event) }
             hasFullAccess = granted
-            message = granted ? "Connected. Your upcoming events are ready." : "Access was not granted. Your Planner remains available."
+            message = granted ? "Connected. Choose Import to Planner or Export Planner to begin." : "Access was not granted. Your Planner remains available."
             if granted { loadEvents() }
         } catch { message = "Calendar access could not be completed: \(error.localizedDescription)" }
     }
@@ -213,7 +242,66 @@ private struct NativeAppleCalendarView: View {
         guard let end = Calendar.current.date(byAdding: .day, value: 30, to: start) else { return }
         let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
         events = store.events(matching: predicate).sorted { $0.startDate < $1.startDate }
-        message = "Connected. Showing events for the next 30 days."
+    }
+
+    @MainActor private func importAppleEvents() {
+        guard hasFullAccess, !isSyncing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        let start = Calendar.current.startOfDay(for: .now)
+        guard let end = Calendar.current.date(byAdding: .day, value: 90, to: start) else { return }
+        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
+        let candidates = store.events(matching: predicate).sorted { $0.startDate < $1.startDate }
+        var imported = 0
+        for event in candidates {
+            let notes = event.notes ?? ""
+            if notes.contains(markerPrefix) { continue }
+            let title = (event.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { continue }
+            let alreadyExists = workspace.calendarEntries.contains {
+                $0.title.caseInsensitiveCompare(title) == .orderedSame &&
+                abs($0.date.timeIntervalSince(event.startDate)) < 60
+            }
+            guard !alreadyExists else { continue }
+            workspace.addCalendarEntry(date: event.startDate, title: title, notes: notes)
+            imported += 1
+        }
+        loadEvents()
+        message = imported == 0 ? "Import complete. No new Planner events were found." : "Imported \(imported) Apple Calendar event\(imported == 1 ? "" : "s") into Planner."
+    }
+
+    @MainActor private func exportPlannerEvents() {
+        guard hasFullAccess, !isSyncing, let targetCalendar = store.defaultCalendarForNewEvents else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        var created = 0
+        var updated = 0
+        for entry in workspace.calendarEntries {
+            let marker = markerPrefix + " \(entry.id.uuidString)]"
+            let searchStart = Calendar.current.date(byAdding: .day, value: -2, to: entry.date) ?? entry.date
+            let searchEnd = Calendar.current.date(byAdding: .day, value: 2, to: entry.date) ?? entry.date.addingTimeInterval(172800)
+            let predicate = store.predicateForEvents(withStart: searchStart, end: searchEnd, calendars: nil)
+            let existing = store.events(matching: predicate).first { ($0.notes ?? "").contains(marker) }
+            let event = existing ?? EKEvent(eventStore: store)
+            event.title = entry.title
+            event.startDate = entry.date
+            event.endDate = entry.date.addingTimeInterval(3600)
+            event.calendar = targetCalendar
+            let originalNotes = existing?.notes ?? entry.notes
+            if !originalNotes.contains(marker) {
+                event.notes = originalNotes.isEmpty ? marker : originalNotes + "\n" + marker
+            }
+            do {
+                try store.save(event, span: .thisEvent)
+                if existing == nil { created += 1 } else { updated += 1 }
+            } catch {
+                message = "Export stopped after \(created + updated) events: \(error.localizedDescription)"
+                loadEvents()
+                return
+            }
+        }
+        loadEvents()
+        message = "Export complete. \(created) created and \(updated) updated in Apple Calendar."
     }
 
     @MainActor private func saveEvent(title: String, date: Date) {
@@ -238,7 +326,7 @@ private struct AddAppleEventSheet: View {
             Form {
                 TextField("Event title", text: $title)
                 DatePicker("Starts", selection: $date)
-            }.scrollContentBackground(.hidden).background(LifePalette.ink)
+            }.scrollContentBackground(.hidden).background(NativeLifePalette.ink)
              .navigationTitle("New calendar event").toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
