@@ -907,10 +907,18 @@ private struct LegacyWorkspaceReviewScreen: View {
 
 private struct NativeFeatureSectionView: View {
     let section: NativeWorkspaceSection
+    var body: some View {
+        Group {
+            if section == .planner { NativePlannerView() }
+            else { NativeFeaturePlaceholderView(section: section) }
+        }
+    }
+}
 
+private struct NativeFeaturePlaceholderView: View {
+    let section: NativeWorkspaceSection
     private var subtitle: String {
         switch section {
-        case .planner: "Calendar, events and your daily schedule."
         case .habits: "Goals, routines and the progress you are building."
         case .money: "Savings goals, bills and financial check-ins."
         case .fitness: "Running log, race plans and wellness."
@@ -923,50 +931,296 @@ private struct NativeFeatureSectionView: View {
         default: "Your workspace."
         }
     }
-
     private var preservationNote: String {
         switch section {
-        case .recipes: "The original workspace stores saved recipe IDs and weekly meal references. They will be displayed after the read-only workspace import is connected."
-        case .travel: "Trip and saved-place records will be loaded from the original workspace without changing their IDs or map links."
-        case .mystical: "Your zodiac preference and tarot journal will be preserved. Horoscope content will use the existing app's source rather than invented predictions."
+        case .recipes: "Saved recipe IDs and weekly meal references will be displayed after the original workspace import is connected."
+        case .travel: "Trip and saved-place records will be loaded without changing their IDs or map links."
+        case .mystical: "Your zodiac preference and tarot journal will be preserved."
         default: "This section is being connected to the original workspace data. No existing records are being replaced."
         }
     }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("MY LIFE OS  /  \(section.title.uppercased())")
-                    .font(.caption.weight(.semibold))
-                    .tracking(2)
-                    .foregroundStyle(LifePalette.bronze)
+                    .font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
                 Text(section.title)
-                    .font(.system(size: 38, weight: .regular, design: .serif))
-                    .foregroundStyle(LifePalette.cream)
-                Text(subtitle)
-                    .font(.title3)
-                    .foregroundStyle(LifePalette.muted)
+                    .font(.system(size: 38, weight: .regular, design: .serif)).foregroundStyle(LifePalette.cream)
+                Text(subtitle).font(.title3).foregroundStyle(LifePalette.muted)
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("Native section", systemImage: section.symbol)
-                        .font(.headline)
-                        .foregroundStyle(LifePalette.cream)
-                    Text(preservationNote)
-                        .font(.subheadline)
-                        .foregroundStyle(LifePalette.muted)
+                    Label("Native section", systemImage: section.symbol).font(.headline).foregroundStyle(LifePalette.cream)
+                    Text(preservationNote).font(.subheadline).foregroundStyle(LifePalette.muted)
                     Text("Read-only migration stage · cloud writes disabled")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(LifePalette.bronze)
+                        .font(.caption.weight(.medium)).foregroundStyle(LifePalette.bronze)
                 }
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
                 .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
             }
-            .padding(26)
-            .frame(maxWidth: 1000, alignment: .leading)
+            .padding(26).frame(maxWidth: 1000, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .background(LifePalette.ink)
-        .navigationTitle(section.title)
+        .background(LifePalette.ink).navigationTitle(section.title)
         .accessibilityIdentifier("workspace.section.\(section.rawValue)")
+    }
+}
+
+private struct NativePlannerView: View {
+    @EnvironmentObject private var workspace: NativeWorkspaceStore
+    @State private var month = Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now
+    @State private var selectedDay = Calendar.current.startOfDay(for: .now)
+    @State private var showEventEditor = false
+    @State private var showRoutineEditor = false
+    private let cal = Calendar.current
+    private let weekdays = Calendar.current.veryShortStandaloneWeekdaySymbols
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
+
+    private var days: [Date?] {
+        guard let interval = cal.dateInterval(of: .month, for: month),
+              let range = cal.range(of: .day, in: .month, for: month) else { return [] }
+        let offset = (cal.component(.weekday, from: interval.start) - cal.firstWeekday + 7) % 7
+        let dates = range.compactMap { cal.date(byAdding: .day, value: $0 - 1, to: interval.start) }
+        return Array(repeating: nil, count: offset) + dates.map { Optional($0) }
+    }
+    private var events: [NativeCalendarEntry] {
+        workspace.calendarEntries.filter { cal.isDate($0.date, inSameDayAs: selectedDay) }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("MY LIFE OS  /  PLAN WITH INTENTION")
+                        .font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
+                    Text("Make time for what matters.")
+                        .font(.system(size: 36, weight: .regular, design: .serif)).foregroundStyle(LifePalette.cream)
+                    Text("Your calendar, daily agenda, and routines in one place.")
+                        .font(.subheadline).foregroundStyle(LifePalette.muted)
+                }
+                calendarCard
+                agenda
+                routines
+            }
+            .padding(26).frame(maxWidth: 1080, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .background(LifePalette.ink).navigationTitle("Planner")
+        .accessibilityIdentifier("planner.scroll")
+        .sheet(isPresented: $showEventEditor) {
+            NativePlannerEventEditor(initialDate: selectedDay) { date, title, notes in
+                workspace.addCalendarEntry(date: date, title: title, notes: notes)
+                selectedDay = cal.startOfDay(for: date)
+                month = cal.dateInterval(of: .month, for: date)?.start ?? date
+            }
+        }
+        .sheet(isPresented: $showRoutineEditor) {
+            NativePlannerRoutineEditor { time, title in workspace.addScheduleItem(time: time, title: title) }
+        }
+    }
+
+    private var calendarCard: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("YOUR CALENDAR").font(.caption2.weight(.semibold)).tracking(1.8).foregroundStyle(LifePalette.bronze)
+                    Text(month.formatted(.dateTime.month(.wide).year()))
+                        .font(.system(size: 25, weight: .regular, design: .serif)).foregroundStyle(LifePalette.cream)
+                }
+                Spacer()
+                Button { changeMonth(-1) } label: {
+                    Image(systemName: "chevron.left").frame(width: 36, height: 36)
+                        .background(LifePalette.panelRaised, in: Circle())
+                }.accessibilityLabel("Previous month")
+                Button { changeMonth(1) } label: {
+                    Image(systemName: "chevron.right").frame(width: 36, height: 36)
+                        .background(LifePalette.panelRaised, in: Circle())
+                }.accessibilityLabel("Next month")
+            }
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(Array(weekdays.enumerated()), id: \.offset) { _, day in
+                    Text(day.uppercased()).font(.caption2.weight(.semibold))
+                        .foregroundStyle(LifePalette.muted).frame(maxWidth: .infinity)
+                }
+                ForEach(Array(days.enumerated()), id: \.offset) { _, date in
+                    if let date {
+                        dayCell(date)
+                    } else { Color.clear.frame(height: 42) }
+                }
+            }
+        }
+        .padding(20).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func dayCell(_ date: Date) -> some View {
+        let selected = cal.isDate(date, inSameDayAs: selectedDay)
+        let today = cal.isDateInToday(date)
+        let marked = workspace.calendarEntries.contains { cal.isDate($0.date, inSameDayAs: date) }
+        return Button { selectedDay = cal.startOfDay(for: date) } label: {
+            VStack(spacing: 4) {
+                Text(date.formatted(.dateTime.day()))
+                    .font(.subheadline.weight(selected || today ? .semibold : .regular))
+                    .foregroundStyle(selected ? LifePalette.ink : LifePalette.cream)
+                Circle().fill(marked ? (selected ? LifePalette.ink : LifePalette.rose) : .clear)
+                    .frame(width: 4, height: 4)
+            }
+            .frame(maxWidth: .infinity).frame(height: 42)
+            .background(selected ? LifePalette.bronze : (today ? LifePalette.panelRaised : .clear),
+                        in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain).accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var agenda: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("DAILY AGENDA").font(.caption2.weight(.semibold)).tracking(1.8).foregroundStyle(LifePalette.bronze)
+                    Text(selectedDay.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                        .font(.system(size: 23, weight: .regular, design: .serif)).foregroundStyle(LifePalette.cream)
+                }
+                Spacer()
+                Button { showEventEditor = true } label: {
+                    Label("Add event", systemImage: "plus").font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 13).padding(.vertical, 10)
+                        .background(LifePalette.panelRaised, in: Capsule())
+                }.accessibilityIdentifier("planner.addEvent")
+            }
+            if events.isEmpty {
+                HStack(spacing: 12) {
+                    Image(systemName: "calendar.badge.plus").font(.title2).foregroundStyle(LifePalette.bronze)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Nothing planned yet").font(.headline).foregroundStyle(LifePalette.cream)
+                        Text("Add an event to give this day a little structure.")
+                            .font(.subheadline).foregroundStyle(LifePalette.muted)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
+            } else {
+                ForEach(events) { event in
+                    HStack(alignment: .top, spacing: 12) {
+                        RoundedRectangle(cornerRadius: 2).fill(LifePalette.rose).frame(width: 3)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(event.title).font(.headline).foregroundStyle(LifePalette.cream)
+                            Text(event.date.formatted(date: .omitted, time: .shortened))
+                                .font(.caption.weight(.medium)).foregroundStyle(LifePalette.bronze)
+                            if !event.notes.isEmpty {
+                                Text(event.notes).font(.subheadline).foregroundStyle(LifePalette.muted)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                        Button(role: .destructive) {
+                            if let index = workspace.calendarEntries.firstIndex(where: { $0.id == event.id }) {
+                                workspace.deleteCalendarEntries(at: IndexSet(integer: index))
+                            }
+                        } label: { Image(systemName: "trash").foregroundStyle(LifePalette.muted).padding(8) }
+                        .accessibilityLabel("Delete \(event.title)")
+                    }
+                    .padding(14).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 12))
+                }
+            }
+        }.accessibilityIdentifier("planner.agenda")
+    }
+
+    private var routines: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("DAILY RHYTHM").font(.caption2.weight(.semibold)).tracking(1.8).foregroundStyle(LifePalette.bronze)
+                    Text("Your regular schedule").font(.system(size: 23, weight: .regular, design: .serif))
+                        .foregroundStyle(LifePalette.cream)
+                }
+                Spacer()
+                Button { showRoutineEditor = true } label: { Label("Add routine", systemImage: "plus").font(.subheadline.weight(.semibold)) }
+                    .accessibilityIdentifier("planner.addRoutine")
+            }
+            if workspace.schedule.isEmpty {
+                Text("Add regular blocks like work, workouts, and quiet time.")
+                    .font(.subheadline).foregroundStyle(LifePalette.muted).padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 12))
+            } else {
+                ForEach(workspace.schedule) { item in
+                    HStack(spacing: 14) {
+                        Text(item.time).font(.caption.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(LifePalette.bronze).frame(width: 88, alignment: .leading)
+                        Text(item.title).font(.subheadline.weight(.medium)).foregroundStyle(LifePalette.cream)
+                        Spacer()
+                        Button(role: .destructive) {
+                            if let index = workspace.schedule.firstIndex(where: { $0.id == item.id }) {
+                                workspace.deleteScheduleItems(at: IndexSet(integer: index))
+                            }
+                        } label: { Image(systemName: "trash").foregroundStyle(LifePalette.muted) }
+                        .accessibilityLabel("Delete \(item.title)")
+                    }
+                    .padding(14).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 12))
+                }
+            }
+        }.accessibilityIdentifier("planner.schedule")
+    }
+
+    private func changeMonth(_ offset: Int) {
+        guard let next = cal.date(byAdding: .month, value: offset, to: month),
+              let first = cal.dateInterval(of: .month, for: next)?.start else { return }
+        month = first
+        if !cal.isDate(selectedDay, equalTo: first, toGranularity: .month) { selectedDay = first }
+    }
+}
+
+private struct NativePlannerEventEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var date: Date
+    @State private var notes = ""
+    let onSave: (Date, String, String) -> Void
+    init(initialDate: Date, onSave: @escaping (Date, String, String) -> Void) {
+        _date = State(initialValue: initialDate)
+        self.onSave = onSave
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Event details") {
+                    TextField("Event title", text: $title)
+                    DatePicker("Date and time", selection: $date)
+                    TextField("Notes (optional)", text: $notes, axis: .vertical).lineLimit(3...6)
+                }
+            }
+            .navigationTitle("New event").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { onSave(date, title, notes); dismiss() }
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }.presentationDetents([.medium, .large])
+    }
+}
+
+private struct NativePlannerRoutineEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var time = ""
+    let onSave: (String, String) -> Void
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Routine details") {
+                    TextField("Time (e.g. 8:00 AM)", text: $time)
+                    TextField("Activity", text: $title)
+                }
+            }
+            .navigationTitle("Add routine").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { onSave(time, title); dismiss() }
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                  time.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }.presentationDetents([.medium, .large])
     }
 }
