@@ -53,7 +53,7 @@ struct NativeRecipesView: View {
      Text("Everyday favorites, easy weeknight dinners and fresh inspiration.").font(.title3).foregroundStyle(RecipeStyle.muted)
     }
     HStack(spacing:10){metric("RECIPES","\(RecipeData.all.count)");metric("SAVED","\(saved.count)");metric("MEALS PLANNED","\(meals.count)")}
-    HStack{Image(systemName:"magnifyingglass").foregroundStyle(RecipeStyle.bronze);TextField("Search recipes or ingredients",text:$search).tint(RecipeStyle.bronze);if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") } }
+    HStack{Image(systemName:"magnifyingglass").foregroundStyle(RecipeStyle.bronze);TextField("Search recipes or ingredients",text:$search).tint(RecipeStyle.bronze);if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") } }}
      .padding(14).background(RecipeStyle.panel,in:RoundedRectangle(cornerRadius:13))
     ScrollView(.horizontal,showsIndicators:false){HStack{ForEach(["All","Italian","Mexican","American","Chinese"],id:\.self){v in chip(v,active:cuisine==v){cuisine=v}}}}
     HStack{ForEach(["All","Breakfast","Lunch","Dinner","Snack"],id:\.self){v in chip(v,active:category==v){category=v}}}
