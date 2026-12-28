@@ -73,6 +73,9 @@ struct ContentView: View {
                 case .notes: NotesView()
                 case .roadmap: WorkspaceRoadmapView()
                 case .importReview: LegacyWorkspaceReviewView()
+                case .planner, .habits, .money, .fitness, .trading, .personal,
+                     .recipes, .groceries, .travel, .mystical:
+                    NativeFeatureSectionView(section: selection ?? .overview)
                 }
             }
             .environmentObject(workspace)
@@ -897,5 +900,72 @@ private struct LegacyWorkspaceReviewScreen: View {
         }
         .padding(.vertical, 4)
         .listRowBackground(LifePalette.panel)
+    }
+}
+
+
+private struct NativeFeatureSectionView: View {
+    let section: NativeWorkspaceSection
+
+    private var subtitle: String {
+        switch section {
+        case .planner: "Calendar, events and your daily schedule."
+        case .habits: "Goals, routines and the progress you are building."
+        case .money: "Savings goals, bills and financial check-ins."
+        case .fitness: "Running log, race plans and wellness."
+        case .trading: "Trading journal, setups and saved lessons."
+        case .personal: "Your notes, vision board and personal projects."
+        case .recipes: "Your recipe collection, saved meals and weekly meal plan."
+        case .groceries: "Pantry, shopping list and meal ingredients."
+        case .travel: "Trips, saved places, maps and travel plans."
+        case .mystical: "Your daily tarot, zodiac and horoscope journal."
+        default: "Your workspace."
+        }
+    }
+
+    private var preservationNote: String {
+        switch section {
+        case .recipes: "The original workspace stores saved recipe IDs and weekly meal references. They will be displayed after the read-only workspace import is connected."
+        case .travel: "Trip and saved-place records will be loaded from the original workspace without changing their IDs or map links."
+        case .mystical: "Your zodiac preference and tarot journal will be preserved. Horoscope content will use the existing app's source rather than invented predictions."
+        default: "This section is being connected to the original workspace data. No existing records are being replaced."
+        }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("MY LIFE OS  /  \(section.title.uppercased())")
+                    .font(.caption.weight(.semibold))
+                    .tracking(2)
+                    .foregroundStyle(LifePalette.bronze)
+                Text(section.title)
+                    .font(.system(size: 38, weight: .regular, design: .serif))
+                    .foregroundStyle(LifePalette.cream)
+                Text(subtitle)
+                    .font(.title3)
+                    .foregroundStyle(LifePalette.muted)
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("Native section", systemImage: section.symbol)
+                        .font(.headline)
+                        .foregroundStyle(LifePalette.cream)
+                    Text(preservationNote)
+                        .font(.subheadline)
+                        .foregroundStyle(LifePalette.muted)
+                    Text("Read-only migration stage · cloud writes disabled")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(LifePalette.bronze)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+            }
+            .padding(26)
+            .frame(maxWidth: 1000, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .background(LifePalette.ink)
+        .navigationTitle(section.title)
+        .accessibilityIdentifier("workspace.section.\(section.rawValue)")
     }
 }
