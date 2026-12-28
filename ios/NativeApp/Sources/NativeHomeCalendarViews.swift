@@ -170,7 +170,7 @@ private struct NativeAppleCalendarView: View {
                     if events.isEmpty {
                         Text("No upcoming events in the next 30 days.").font(.subheadline).foregroundStyle(LifePalette.muted).padding(18)
                     } else {
-                        ForEach(Array(events.enumerated()), id: \.element.eventIdentifier) { _, event in
+                        ForEach(events, id: \.eventIdentifier) { event in
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(event.title ?? "Untitled event").font(.headline).foregroundStyle(LifePalette.cream)
                                 Text(event.startDate.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(LifePalette.bronze)
