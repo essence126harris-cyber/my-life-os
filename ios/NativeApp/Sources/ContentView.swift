@@ -910,6 +910,7 @@ private struct NativeFeatureSectionView: View {
     var body: some View {
         Group {
             if section == .planner { NativePlannerView() }
+            else if section == .habits { NativeHabitsView() }
             else { NativeFeaturePlaceholderView(section: section) }
         }
     }
@@ -961,6 +962,284 @@ private struct NativeFeaturePlaceholderView: View {
         }
         .background(LifePalette.ink).navigationTitle(section.title)
         .accessibilityIdentifier("workspace.section.\(section.rawValue)")
+    }
+}
+
+private struct NativeHabitsView: View {
+    @EnvironmentObject private var workspace: NativeWorkspaceStore
+    @State private var selectedDay = Calendar.current.startOfDay(for: .now)
+    @State private var editorHabit: NativeHabit?
+    @State private var showingEditor = false
+    @State private var showingHistory = false
+
+    private let calendar = Calendar.current
+    private var week: [Date] {
+        let today = calendar.startOfDay(for: .now)
+        let weekday = calendar.component(.weekday, from: today)
+        let start = calendar.date(byAdding: .day, value: 1 - weekday, to: today) ?? today
+        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+    }
+    private var todaysHabits: [NativeHabit] {
+        workspace.habits.filter { $0.isActive && $0.scheduledWeekdays.contains(calendar.component(.weekday, from: selectedDay)) }
+    }
+    private var completedCount: Int { todaysHabits.filter { workspace.isHabitComplete($0, on: selectedDay) }.count }
+    private var completionRatio: Double { todaysHabits.isEmpty ? 0 : Double(completedCount) / Double(todaysHabits.count) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("MY LIFE OS  /  SHOW UP FOR YOURSELF")
+                        .font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
+                    Text("Small rituals. Real progress.")
+                        .font(.system(size: 36, weight: .regular, design: .serif)).foregroundStyle(LifePalette.cream)
+                    Text("Build routines that fit your life, then watch consistency add up.")
+                        .font(.subheadline).foregroundStyle(LifePalette.muted)
+                }
+                weekPicker
+                progressCard
+                habitList
+                historyCard
+            }
+            .padding(26).frame(maxWidth: 1080, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .background(LifePalette.ink).navigationTitle("Goals & Habits")
+        .accessibilityIdentifier("habits.scroll")
+        .sheet(isPresented: $showingEditor) {
+            NativeHabitEditor(habit: editorHabit) { title, symbol, weekdays in
+                if let existing = editorHabit {
+                    workspace.updateHabit(existing, title: title, symbol: symbol, scheduledWeekdays: weekdays)
+                } else {
+                    workspace.addHabit(title: title, symbol: symbol, scheduledWeekdays: weekdays)
+                }
+            }
+        }
+        .sheet(isPresented: $showingHistory) { NativeHabitHistoryView() .environmentObject(workspace) }
+    }
+
+    private var weekPicker: some View {
+        HStack(spacing: 8) {
+            ForEach(week, id: \.self) { date in
+                let selected = calendar.isDate(date, inSameDayAs: selectedDay)
+                Button { selectedDay = date } label: {
+                    VStack(spacing: 7) {
+                        Text(date.formatted(.dateTime.weekday(.narrow)))
+                            .font(.caption.weight(.semibold)).foregroundStyle(selected ? LifePalette.ink : LifePalette.muted)
+                        Text(date.formatted(.dateTime.day()))
+                            .font(.system(.body, design: .rounded).weight(.semibold))
+                            .foregroundStyle(selected ? LifePalette.ink : LifePalette.cream)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .background(selected ? LifePalette.bronze : LifePalette.panel, in: RoundedRectangle(cornerRadius: 13))
+                }.buttonStyle(.plain)
+                    .accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(12).background(LifePalette.panel.opacity(0.65), in: RoundedRectangle(cornerRadius: 17))
+    }
+
+    private var progressCard: some View {
+        HStack(spacing: 18) {
+            ZStack {
+                Circle().stroke(LifePalette.panelRaised, lineWidth: 8)
+                Circle().trim(from: 0, to: completionRatio).stroke(LifePalette.bronze, style: StrokeStyle(lineWidth: 8, lineCap: .round)).rotationEffect(.degrees(-90))
+                Text("\(Int(completionRatio * 100))%").font(.system(.title3, design: .serif).weight(.semibold)).foregroundStyle(LifePalette.cream)
+            }.frame(width: 76, height: 76)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(calendar.isDateInToday(selectedDay) ? "TODAY'S MOMENTUM" : selectedDay.formatted(.dateTime.weekday(.wide)).uppercased())
+                    .font(.caption2.weight(.semibold)).tracking(1.6).foregroundStyle(LifePalette.bronze)
+                Text("\(completedCount) of \(todaysHabits.count) habits complete")
+                    .font(.system(size: 22, weight: .regular, design: .serif)).foregroundStyle(LifePalette.cream)
+                Text(todaysHabits.isEmpty ? "Add a habit or choose another day." : "Every check-in is a vote for the life you're building.")
+                    .font(.caption).foregroundStyle(LifePalette.muted)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private var habitList: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("YOUR ROUTINES").font(.caption2.weight(.semibold)).tracking(1.8).foregroundStyle(LifePalette.bronze)
+                    Text("The little things, consistently").font(.system(size: 23, weight: .regular, design: .serif)).foregroundStyle(LifePalette.cream)
+                }
+                Spacer()
+                Button {
+                    editorHabit = nil
+                    showingEditor = true
+                } label: { Label("Add habit", systemImage: "plus").font(.subheadline.weight(.semibold)) }
+                    .accessibilityIdentifier("habits.add")
+            }
+            if todaysHabits.isEmpty {
+                Text("No habits scheduled for this day. Add a routine or select another day.")
+                    .font(.subheadline).foregroundStyle(LifePalette.muted)
+                    .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
+            }
+            ForEach(todaysHabits) { habit in
+                habitRow(habit)
+            }
+            if !workspace.habits.filter({ $0.isActive }).isEmpty {
+                Text("Select a different day above to review or update its check-ins.")
+                    .font(.caption).foregroundStyle(LifePalette.muted).padding(.top, 3)
+            }
+        }
+    }
+
+    private func habitRow(_ habit: NativeHabit) -> some View {
+        let done = workspace.isHabitComplete(habit, on: selectedDay)
+        return HStack(spacing: 13) {
+            Button { workspace.toggleHabit(habit, on: selectedDay) } label: {
+                Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 27)).foregroundStyle(done ? LifePalette.bronze : LifePalette.muted)
+            }
+            .buttonStyle(.plain).accessibilityLabel(done ? "Mark \(habit.title) incomplete" : "Complete \(habit.title)")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(habit.title).font(.headline).foregroundStyle(LifePalette.cream)
+                Text("\(habit.scheduledWeekdays.count == 7 ? "Every day" : "Custom schedule") · \(workspace.habitStreak(habit)) day streak")
+                    .font(.caption).foregroundStyle(LifePalette.muted)
+            }
+            Spacer(minLength: 4)
+            Button {
+                editorHabit = habit
+                showingEditor = true
+            } label: { Image(systemName: "ellipsis").foregroundStyle(LifePalette.muted).padding(8) }
+                .buttonStyle(.plain).accessibilityLabel("Edit \(habit.title)")
+        }
+        .padding(15).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 13))
+        .opacity(done ? 0.78 : 1)
+    }
+
+    private var historyCard: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("CONSISTENCY, OVER TIME").font(.caption2.weight(.semibold)).tracking(1.6).foregroundStyle(LifePalette.bronze)
+                Text("Your progress has a history.").font(.system(size: 21, weight: .regular, design: .serif)).foregroundStyle(LifePalette.cream)
+                Text("Review weekly totals, completion history, and your strongest streaks.")
+                    .font(.caption).foregroundStyle(LifePalette.muted)
+            }
+            Spacer()
+            Button { showingHistory = true } label: {
+                Image(systemName: "chart.bar.xaxis").font(.title2).foregroundStyle(LifePalette.bronze).padding(12)
+                    .background(LifePalette.panelRaised, in: Circle())
+            }.accessibilityLabel("View habit history")
+        }
+        .padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+private struct NativeHabitEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let habit: NativeHabit?
+    let onSave: (String, String, Set<Int>) -> Void
+    @State private var title: String
+    @State private var symbol: String
+    @State private var weekdays: Set<Int>
+    private let dayNames = [(1,"S"),(2,"M"),(3,"T"),(4,"W"),(5,"T"),(6,"F"),(7,"S")]
+
+    init(habit: NativeHabit?, onSave: @escaping (String, String, Set<Int>) -> Void) {
+        self.habit = habit
+        self.onSave = onSave
+        _title = State(initialValue: habit?.title ?? "")
+        _symbol = State(initialValue: habit?.symbol ?? "sparkles")
+        _weekdays = State(initialValue: habit?.scheduledWeekdays ?? Set(1...7))
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Routine") {
+                    TextField("Habit name", text: $title)
+                    TextField("SF Symbol (e.g. figure.run)", text: $symbol)
+                }
+                Section("Repeat on") {
+                    HStack(spacing: 6) {
+                        ForEach(dayNames, id: \.0) { day, label in
+                            let selected = weekdays.contains(day)
+                            Button {
+                                if selected { weekdays.remove(day) } else { weekdays.insert(day) }
+                            } label: {
+                                Text(label).font(.caption.weight(.semibold))
+                                    .frame(maxWidth: .infinity).padding(.vertical, 11)
+                                    .background(selected ? LifePalette.bronze : LifePalette.panelRaised, in: Circle())
+                                    .foregroundStyle(selected ? LifePalette.ink : LifePalette.cream)
+                            }.buttonStyle(.plain)
+                            .accessibilityLabel(["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day-1])
+                        }
+                    }
+                    Text("Choose the days this routine belongs in your week.")
+                        .font(.caption).foregroundStyle(LifePalette.muted)
+                }
+            }
+            .navigationTitle(habit == nil ? "New habit" : "Edit habit").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { onSave(title, symbol, weekdays); dismiss() }
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || weekdays.isEmpty)
+                }
+            }
+        }.presentationDetents([.medium, .large])
+    }
+}
+
+private struct NativeHabitHistoryView: View {
+    @EnvironmentObject private var workspace: NativeWorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    private let calendar = Calendar.current
+    private var lastSevenDays: [Date] {
+        (0..<7).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: calendar.startOfDay(for: .now)) }
+    }
+    private var activeHabits: [NativeHabit] { workspace.habits.filter { $0.isActive } }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text("YOUR LAST SEVEN DAYS").font(.caption.weight(.semibold)).tracking(1.8).foregroundStyle(LifePalette.bronze)
+                    HStack(alignment: .bottom, spacing: 10) {
+                        ForEach(lastSevenDays, id: \.self) { date in
+                            let total = activeHabits.filter { $0.scheduledWeekdays.contains(calendar.component(.weekday, from: date)) }.count
+                            let done = activeHabits.filter { workspace.isHabitComplete($0, on: date) }.count
+                            VStack(spacing: 7) {
+                                Text("\(done)/\(total)").font(.caption2.monospacedDigit()).foregroundStyle(LifePalette.muted)
+                                GeometryReader { proxy in
+                                    VStack {
+                                        Spacer()
+                                        RoundedRectangle(cornerRadius: 5).fill(LifePalette.bronze)
+                                            .frame(height: proxy.size.height * (total == 0 ? 0 : CGFloat(done) / CGFloat(total)))
+                                    }
+                                }.frame(height: 100).background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 6))
+                                Text(date.formatted(.dateTime.weekday(.narrow))).font(.caption2).foregroundStyle(LifePalette.muted)
+                            }.frame(maxWidth: .infinity)
+                        }
+                    }
+                    Text("HABIT STREAKS").font(.caption.weight(.semibold)).tracking(1.8).foregroundStyle(LifePalette.bronze).padding(.top, 8)
+                    ForEach(activeHabits) { habit in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(habit.title).font(.headline).foregroundStyle(LifePalette.cream)
+                                Text("Current streak: \(workspace.habitStreak(habit)) days")
+                                    .font(.caption).foregroundStyle(LifePalette.muted)
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text("\(workspace.habitBestStreak(habit))").font(.system(size: 25, design: .serif)).foregroundStyle(LifePalette.bronze)
+                                Text("BEST").font(.caption2.weight(.semibold)).foregroundStyle(LifePalette.muted)
+                            }
+                        }.padding(15).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 13))
+                    }
+                    if activeHabits.isEmpty {
+                        Text("Add your first habit to start building a history.")
+                            .foregroundStyle(LifePalette.muted)
+                    }
+                }.padding(22)
+            }
+            .background(LifePalette.ink).navigationTitle("Habit history").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
     }
 }
 
