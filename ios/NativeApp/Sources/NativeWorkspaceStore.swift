@@ -25,6 +25,25 @@ public struct NativeNote: Identifiable, Codable, Equatable, Sendable {
     }
 }
 
+public struct NativeHabit: Identifiable, Codable, Equatable, Sendable {
+    public var id: UUID
+    public var title: String
+    public var symbol: String
+    /// Calendar weekday values: Sunday = 1 through Saturday = 7.
+    public var scheduledWeekdays: Set<Int>
+    public var createdAt: Date
+    public var isActive: Bool
+
+    public init(id: UUID = UUID(), title: String, symbol: String = "sparkles", scheduledWeekdays: Set<Int> = Set(1...7), createdAt: Date = .now, isActive: Bool = true) {
+        self.id = id
+        self.title = title
+        self.symbol = symbol
+        self.scheduledWeekdays = scheduledWeekdays
+        self.createdAt = createdAt
+        self.isActive = isActive
+    }
+}
+
 public struct NativeScheduleItem: Identifiable, Codable, Equatable, Sendable { public var id: UUID; public var time: String; public var title: String; public init(id: UUID = UUID(), time: String, title: String) { self.id=id; self.time=time; self.title=title } }
 public struct NativeCalendarEntry: Identifiable, Codable, Equatable, Sendable { public var id: UUID; public var date: Date; public var title: String; public var notes: String; public init(id: UUID = UUID(), date: Date, title: String, notes: String = "") { self.id=id; self.date=date; self.title=title; self.notes=notes } }
 public struct NativeBill: Identifiable, Codable, Equatable, Sendable { public var id: UUID; public var title: String; public var amount: Decimal; public var dueDate: Date; public var isPaid: Bool; public init(id: UUID = UUID(), title: String, amount: Decimal, dueDate: Date, isPaid: Bool = false) { self.id=id; self.title=title; self.amount=amount; self.dueDate=dueDate; self.isPaid=isPaid } }
@@ -43,6 +62,8 @@ final class NativeWorkspaceStore: ObservableObject {
     @Published private(set) var tasks: [NativeTask]
     @Published private(set) var notes: [NativeNote]
     @Published private(set) var completedHabitIDs: Set<String>
+    @Published private(set) var habits: [NativeHabit]
+    @Published private(set) var habitCompletionHistory: [String: Set<UUID>]
     @Published private(set) var schedule: [NativeScheduleItem]
     @Published private(set) var calendarEntries: [NativeCalendarEntry]
     @Published private(set) var bills: [NativeBill]
@@ -53,6 +74,8 @@ final class NativeWorkspaceStore: ObservableObject {
     private let tasksKey: String?
     private let notesKey: String?
     private let habitsKey: String?
+    private let customHabitsKey: String?
+    private let habitHistoryKey: String?
     private let scheduleKey: String?
     private let calendarKey: String?
     private let billsKey: String?
@@ -62,6 +85,8 @@ final class NativeWorkspaceStore: ObservableObject {
     private static let legacyTasksKey = "native-dev.tasks.v1"
     private static let legacyNotesKey = "native-dev.notes.v1"
     private static let dailyHabitsKey = "native-dev.habits.daily.v1"
+    private static let customHabitsStorageKey = "native-dev.habits.custom.v1"
+    private static let habitHistoryStorageKey = "native-dev.habits.history.v1"
     private static let scheduleStorageKey = "native-dev.schedule.v1"
     private static let calendarStorageKey = "native-dev.calendar.v1"
     private static let billsStorageKey = "native-dev.bills.v1"
@@ -78,6 +103,8 @@ final class NativeWorkspaceStore: ObservableObject {
         tasksKey = try? namespace.storageKey(for: Self.legacyTasksKey)
         notesKey = try? namespace.storageKey(for: Self.legacyNotesKey)
         habitsKey = try? namespace.storageKey(for: Self.dailyHabitsKey)
+        customHabitsKey = try? namespace.storageKey(for: Self.customHabitsStorageKey)
+        habitHistoryKey = try? namespace.storageKey(for: Self.habitHistoryStorageKey)
         scheduleKey = try? namespace.storageKey(for: Self.scheduleStorageKey)
         calendarKey = try? namespace.storageKey(for: Self.calendarStorageKey)
         billsKey = try? namespace.storageKey(for: Self.billsStorageKey)
@@ -88,6 +115,8 @@ final class NativeWorkspaceStore: ObservableObject {
         let today = Self.dayStamp(for: .now)
         let record = habitsKey.flatMap { Self.load(NativeDailyHabitRecord.self, key: $0, from: defaults) }
         completedHabitIDs = record?.day == today ? (record?.completedIDs ?? []) : []
+        habits = customHabitsKey.flatMap { Self.load([NativeHabit].self, key: $0, from: defaults) } ?? []
+        habitCompletionHistory = habitHistoryKey.flatMap { Self.load([String: Set<UUID>].self, key: $0, from: defaults) } ?? [:]
         schedule = scheduleKey.flatMap { Self.load([NativeScheduleItem].self, key: $0, from: defaults) } ?? []
         calendarEntries = calendarKey.flatMap { Self.load([NativeCalendarEntry].self, key: $0, from: defaults) } ?? []
         bills = billsKey.flatMap { Self.load([NativeBill].self, key: $0, from: defaults) } ?? []
@@ -127,6 +156,83 @@ final class NativeWorkspaceStore: ObservableObject {
     }
 
     
+    func addHabit(title: String, symbol: String, scheduledWeekdays: Set<Int>) {
+        let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanSymbol = symbol.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, !scheduledWeekdays.isEmpty, customHabitsKey != nil else { return }
+        habits.append(NativeHabit(title: cleaned, symbol: cleanSymbol.isEmpty ? "sparkles" : cleanSymbol, scheduledWeekdays: scheduledWeekdays))
+        save(habits, key: customHabitsKey)
+    }
+
+    func updateHabit(_ habit: NativeHabit, title: String, symbol: String, scheduledWeekdays: Set<Int>) {
+        let cleaned = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanSymbol = symbol.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, !scheduledWeekdays.isEmpty, let index = habits.firstIndex(where: { $0.id == habit.id }) else { return }
+        habits[index].title = cleaned
+        habits[index].symbol = cleanSymbol.isEmpty ? "sparkles" : cleanSymbol
+        habits[index].scheduledWeekdays = scheduledWeekdays
+        save(habits, key: customHabitsKey)
+    }
+
+    func deleteHabit(_ habit: NativeHabit) {
+        guard let index = habits.firstIndex(where: { $0.id == habit.id }) else { return }
+        habits.remove(at: index)
+        for day in habitCompletionHistory.keys { habitCompletionHistory[day]?.remove(habit.id) }
+        save(habits, key: customHabitsKey)
+        save(habitCompletionHistory, key: habitHistoryKey)
+    }
+
+    func isHabitComplete(_ habit: NativeHabit, on date: Date) -> Bool {
+        habitCompletionHistory[Self.dayStamp(for: date)]?.contains(habit.id) ?? false
+    }
+
+    func toggleHabit(_ habit: NativeHabit, on date: Date) {
+        guard customHabitsKey != nil, habitHistoryKey != nil else { return }
+        let day = Self.dayStamp(for: date)
+        var completed = habitCompletionHistory[day] ?? []
+        if completed.contains(habit.id) { completed.remove(habit.id) } else { completed.insert(habit.id) }
+        habitCompletionHistory[day] = completed
+        save(habitCompletionHistory, key: habitHistoryKey)
+    }
+
+    func habitStreak(_ habit: NativeHabit, endingAt date: Date = .now) -> Int {
+        var cursor = Calendar.current.startOfDay(for: date)
+        if !isHabitComplete(habit, on: cursor),
+           let previous = Calendar.current.date(byAdding: .day, value: -1, to: cursor) {
+            cursor = previous
+        }
+        var streak = 0
+        for _ in 0..<366 {
+            let weekday = Calendar.current.component(.weekday, from: cursor)
+            if habit.scheduledWeekdays.contains(weekday) {
+                if isHabitComplete(habit, on: cursor) { streak += 1 } else { break }
+            }
+            guard let previous = Calendar.current.date(byAdding: .day, value: -1, to: cursor) else { break }
+            cursor = previous
+        }
+        return streak
+    }
+
+    func habitBestStreak(_ habit: NativeHabit) -> Int {
+        let calendar = Calendar.current
+        let days = habitCompletionHistory.keys.sorted()
+        guard let first = days.first, let start = ISO8601DateFormatter().date(from: first + "T00:00:00Z") else { return 0 }
+        let end = Date.now
+        var cursor = calendar.startOfDay(for: start)
+        var best = 0
+        var current = 0
+        while cursor <= end {
+            let weekday = calendar.component(.weekday, from: cursor)
+            if habit.scheduledWeekdays.contains(weekday) {
+                if isHabitComplete(habit, on: cursor) { current += 1; best = max(best, current) }
+                else { current = 0 }
+            }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+            cursor = next
+        }
+        return best
+    }
+
     enum RecoveryBackupError: Error, Equatable {
         case tooLarge
         case unsupportedVersion
@@ -183,6 +289,8 @@ final class NativeWorkspaceStore: ObservableObject {
         bills = snapshot.bills
         savings = snapshot.savings
         completedHabitIDs = snapshot.habitDay == Self.dayStamp(for: .now) ? snapshot.completedHabitIDs : []
+        habits = snapshot.habits
+        habitCompletionHistory = snapshot.habitCompletionHistory.mapValues { Set($0) }
         wellness = snapshot.wellness?.day == Self.dayStamp(for: .now)
             ? (snapshot.wellness ?? NativeWellnessRecord(day: Self.dayStamp(for: .now)))
             : NativeWellnessRecord(day: Self.dayStamp(for: .now))
@@ -193,6 +301,8 @@ final class NativeWorkspaceStore: ObservableObject {
         save(bills, key: billsKey)
         save(savings, key: savingsKey)
         save(NativeDailyHabitRecord(day: Self.dayStamp(for: .now), completedIDs: completedHabitIDs), key: habitsKey)
+        save(habits, key: customHabitsKey)
+        save(habitCompletionHistory, key: habitHistoryKey)
         save(wellness, key: wellnessKey)
     }
 
