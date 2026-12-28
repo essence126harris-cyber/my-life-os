@@ -278,7 +278,9 @@ final class NativeWorkspaceStore: ObservableObject {
             savings: savings,
             wellness: wellness,
             completedHabitIDs: completedHabitIDs,
-            habitDay: Self.dayStamp(for: .now)
+            habitDay: Self.dayStamp(for: .now),
+            habits: habits,
+            habitCompletionHistory: habitCompletionHistory.mapValues { $0.sorted { $0.uuidString < $1.uuidString } }
         )
     }
 
