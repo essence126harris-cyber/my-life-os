@@ -58,7 +58,21 @@ struct NativeRecipesView: View {
     ScrollView(.horizontal,showsIndicators:false){HStack{ForEach(["All","Italian","Mexican","American","Chinese"],id:\.self){v in chip(v,active:cuisine==v){cuisine=v}}}}
     HStack{ForEach(["All","Breakfast","Lunch","Dinner","Snack"],id:\.self){v in chip(v,active:category==v){category=v}}}
     HStack{Text(savedOnly ? "SAVED RECIPES":"THE COLLECTION").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(RecipeStyle.bronze);Spacer();Button(savedOnly ? "Show all":"Saved only"){savedOnly.toggle()}.foregroundStyle(RecipeStyle.rose)}
-    if results.isEmpty{ContentUnavailableView("No recipes found",systemImage:"magnifyingglass",description:Text("Try another search or filter."))}
+    if results.isEmpty {
+     VStack(spacing: 10) {
+      Image(systemName: "magnifyingglass")
+       .font(.system(size: 28))
+       .foregroundStyle(RecipeStyle.bronze)
+      Text("No recipes found")
+       .font(.system(size: 20, design: .serif))
+       .foregroundStyle(RecipeStyle.cream)
+      Text("Try another search or filter.")
+       .font(.subheadline)
+       .foregroundStyle(RecipeStyle.muted)
+     }
+     .frame(maxWidth: .infinity)
+     .padding(32)
+    }
     else{LazyVGrid(columns:[GridItem(.flexible(),spacing:12),GridItem(.flexible(),spacing:12)],spacing:12){ForEach(results) { r in Button { selected = r } label: {
      VStack(alignment:.leading,spacing:9){
       HStack{Text(r.cuisine.uppercased()).font(.system(size:9,weight:.bold)).tracking(1).foregroundStyle(RecipeStyle.bronze);Spacer();if saved.contains(r.id){Image(systemName:"heart.fill").foregroundStyle(RecipeStyle.rose)}}
