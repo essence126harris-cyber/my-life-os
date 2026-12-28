@@ -911,10 +911,172 @@ private struct NativeFeatureSectionView: View {
         Group {
             if section == .planner { NativePlannerView() }
             else if section == .habits { NativeHabitsView() }
+            else if section == .money { NativeMoneyView() }
             else { NativeFeaturePlaceholderView(section: section) }
         }
     }
 }
+
+private struct NativeMoneyView: View {
+    @EnvironmentObject private var workspace: NativeWorkspaceStore
+    @State private var showingBillEditor = false
+    @State private var showingSavingsEditor = false
+
+    private var monthBills: [NativeBill] {
+        workspace.bills.filter {
+            Calendar.current.isDate($0.dueDate, equalTo: .now, toGranularity: .month)
+        }
+    }
+    private var monthlyTotal: Decimal { monthBills.reduce(0) { $0 + $1.amount } }
+    private var paidTotal: Decimal { monthBills.filter(\.isPaid).reduce(0) { $0 + $1.amount } }
+    private var upcomingTotal: Decimal { workspace.bills.filter { !$0.isPaid && $0.dueDate >= Calendar.current.startOfDay(for: .now) }.reduce(0) { $0 + $1.amount } }
+    private var progress: Double {
+        guard workspace.savings.targetAmount > 0 else { return 0 }
+        return min(1, max(0, NSDecimalNumber(decimal: workspace.savings.savedAmount / workspace.savings.targetAmount).doubleValue))
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("MY LIFE OS  /  MONEY").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
+                Text("Your money, in view.").font(.system(size: 36, weight: .regular, design: .serif)).foregroundStyle(LifePalette.cream)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                    moneyMetric("BILLS THIS MONTH", value: monthlyTotal, symbol: "calendar")
+                    moneyMetric("PAID THIS MONTH", value: paidTotal, symbol: "checkmark.circle")
+                    moneyMetric("STILL UPCOMING", value: upcomingTotal, symbol: "clock")
+                    moneyMetric("SAVINGS BALANCE", value: workspace.savings.savedAmount, symbol: "banknote")
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Label("SAVINGS GOAL", systemImage: "target").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+                        Spacer()
+                        Button("Edit") { showingSavingsEditor = true }.font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
+                    }
+                    Text(workspace.savings.goalName).font(.system(size: 24, design: .serif)).foregroundStyle(LifePalette.cream)
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(workspace.savings.savedAmount, format: .currency(code: Locale.current.currency?.identifier ?? "USD")).font(.system(size: 27, weight: .medium, design: .serif)).foregroundStyle(LifePalette.cream)
+                        Spacer()
+                        Text("of " + workspace.savings.targetAmount.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD"))).font(.subheadline).foregroundStyle(LifePalette.muted)
+                    }
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(LifePalette.panelRaised)
+                            Capsule().fill(LifePalette.bronze).frame(width: proxy.size.width * progress)
+                        }
+                    }.frame(height: 9)
+                    HStack {
+                        Text("\(Int(progress * 100))% complete").font(.caption).foregroundStyle(LifePalette.muted)
+                        Spacer()
+                        Text("Weekly: " + workspace.savings.weeklyContribution.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD"))).font(.caption).foregroundStyle(LifePalette.muted)
+                    }
+                }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+                HStack {
+                    Text("BILLS & DUE DATES").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+                    Spacer()
+                    Button { showingBillEditor = true } label: { Label("Add bill", systemImage: "plus") }.font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
+                }
+                if workspace.bills.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Your bill list starts here.").font(.system(size: 21, design: .serif)).foregroundStyle(LifePalette.cream)
+                        Text("Add a bill to track its amount, due date and payment status.").font(.subheadline).foregroundStyle(LifePalette.muted)
+                    }.frame(maxWidth: .infinity, alignment: .leading).padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                } else {
+                    ForEach(workspace.bills.sorted { $0.dueDate < $1.dueDate }) { bill in
+                        HStack(spacing: 12) {
+                            Button { workspace.toggleBillPaid(bill) } label: {
+                                Image(systemName: bill.isPaid ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(bill.isPaid ? LifePalette.bronze : LifePalette.muted)
+                            }.buttonStyle(.plain).accessibilityLabel(bill.isPaid ? "Mark \(bill.title) unpaid" : "Mark \(bill.title) paid")
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(bill.title).font(.headline).foregroundStyle(LifePalette.cream)
+                                Text("Due " + bill.dueDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(LifePalette.muted)
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text(bill.amount, format: .currency(code: Locale.current.currency?.identifier ?? "USD")).font(.headline.monospacedDigit()).foregroundStyle(LifePalette.cream)
+                                Text(bill.isPaid ? "PAID" : "UNPAID").font(.caption2.weight(.semibold)).foregroundStyle(bill.isPaid ? LifePalette.bronze : LifePalette.muted)
+                            }
+                        }.padding(14).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 13))
+                        .contextMenu { Button("Delete bill", role: .destructive) { if let index = workspace.bills.firstIndex(where: { $0.id == bill.id }) { workspace.deleteBills(at: IndexSet(integer: index)) } } }
+                    }
+                }
+                Text("Monthly overview totals bills by due date. Mark bills paid as you go; your savings goal is tracked separately.").font(.caption).foregroundStyle(LifePalette.muted)
+            }.padding(22).frame(maxWidth: 900, alignment: .leading)
+        }
+        .background(LifePalette.ink)
+        .sheet(isPresented: $showingBillEditor) { NativeBillEditor() }
+        .sheet(isPresented: $showingSavingsEditor) { NativeSavingsEditor() }
+        .accessibilityIdentifier("money.dashboard")
+    }
+
+    private func moneyMetric(_ title: String, value: Decimal, symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label(title, systemImage: symbol).font(.caption2.weight(.semibold)).tracking(0.7).foregroundStyle(LifePalette.muted)
+            Text(value, format: .currency(code: Locale.current.currency?.identifier ?? "USD")).font(.system(size: 20, weight: .medium, design: .serif)).monospacedDigit().foregroundStyle(LifePalette.cream)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(14).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+private struct NativeBillEditor: View {
+    @EnvironmentObject private var workspace: NativeWorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var amount = ""
+    @State private var dueDate = Date()
+    private var parsedAmount: Decimal? { Decimal(string: amount.replacingOccurrences(of: ",", with: ""), locale: Locale.current) }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Bill details") {
+                    TextField("Bill name", text: $title)
+                    TextField("Amount", text: $amount).keyboardType(.decimalPad)
+                    DatePicker("Due date", selection: $dueDate, displayedComponents: .date)
+                }
+            }.navigationTitle("Add bill").toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if let parsedAmount { workspace.addBill(title: title, amount: parsedAmount, dueDate: dueDate); dismiss() }
+                    }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || parsedAmount == nil || (parsedAmount ?? -1) < 0)
+                }
+            }
+        }.preferredColorScheme(.dark)
+    }
+}
+
+private struct NativeSavingsEditor: View {
+    @EnvironmentObject private var workspace: NativeWorkspaceStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var target = ""
+    @State private var saved = ""
+    @State private var weekly = ""
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Savings goal") {
+                    TextField("Goal name", text: $name)
+                    TextField("Target amount", text: $target).keyboardType(.decimalPad)
+                    TextField("Already saved", text: $saved).keyboardType(.decimalPad)
+                    TextField("Weekly contribution", text: $weekly).keyboardType(.decimalPad)
+                }
+            }.navigationTitle("Savings goal").onAppear {
+                name = workspace.savings.goalName
+                target = NSDecimalNumber(decimal: workspace.savings.targetAmount).stringValue
+                saved = NSDecimalNumber(decimal: workspace.savings.savedAmount).stringValue
+                weekly = NSDecimalNumber(decimal: workspace.savings.weeklyContribution).stringValue
+            }.toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        let record = NativeSavingsRecord(goalName: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Savings goal" : name, targetAmount: Decimal(string: target) ?? 0, savedAmount: Decimal(string: saved) ?? 0, weeklyContribution: Decimal(string: weekly) ?? 0)
+                        workspace.updateSavings(record); dismiss()
+                    }.disabled([target, saved, weekly].contains { Decimal(string: $0) == nil || (Decimal(string: $0) ?? -1) < 0 })
+                }
+            }
+        }.preferredColorScheme(.dark)
+    }
+}
+
 
 private struct NativeFeaturePlaceholderView: View {
     let section: NativeWorkspaceSection
