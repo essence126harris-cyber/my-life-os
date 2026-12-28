@@ -23,7 +23,7 @@ public enum NativeWorkspaceSyncPolicy {
         guard isAuthenticated else { return .signInRequired }
 
         guard let remote else {
-            let hasLocalContent = !local.tasks.isEmpty || !local.notes.isEmpty || !local.schedule.isEmpty || !local.calendarEntries.isEmpty || !local.bills.isEmpty || local.savings.targetAmount > 0 || local.savings.savedAmount > 0 || (local.wellness.map { $0.waterOunces > 0 || $0.runningMiles > 0 } ?? false) || !local.completedHabitIDs.isEmpty
+            let hasLocalContent = !local.tasks.isEmpty || !local.notes.isEmpty || !local.schedule.isEmpty || !local.calendarEntries.isEmpty || !local.bills.isEmpty || local.savings.targetAmount > 0 || local.savings.savedAmount > 0 || (local.wellness.map { $0.waterOunces > 0 || $0.runningMiles > 0 } ?? false) || !local.completedHabitIDs.isEmpty || !local.habits.isEmpty || !local.habitCompletionHistory.isEmpty || !local.habits.isEmpty || !local.habitCompletionHistory.isEmpty
             return hasLocalContent
                 ? .offerLocalUpload(snapshot: local, expectedRevision: 0)
                 : .noRemoteWorkspace
