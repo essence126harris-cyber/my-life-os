@@ -1098,17 +1098,23 @@ private struct NativeHabitsView: View {
                     .font(.system(size: 27)).foregroundStyle(done ? LifePalette.bronze : LifePalette.muted)
             }
             .buttonStyle(.plain).accessibilityLabel(done ? "Mark \(habit.title) incomplete" : "Complete \(habit.title)")
+            Image(systemName: habit.symbol).font(.title3).foregroundStyle(LifePalette.bronze).frame(width: 28)
             VStack(alignment: .leading, spacing: 4) {
                 Text(habit.title).font(.headline).foregroundStyle(LifePalette.cream)
                 Text("\(habit.scheduledWeekdays.count == 7 ? "Every day" : "Custom schedule") · \(workspace.habitStreak(habit)) day streak")
                     .font(.caption).foregroundStyle(LifePalette.muted)
             }
             Spacer(minLength: 4)
-            Button {
-                editorHabit = habit
-                showingEditor = true
+            Menu {
+                Button("Edit habit", systemImage: "pencil") {
+                    editorHabit = habit
+                    showingEditor = true
+                }
+                Button("Delete habit", systemImage: "trash", role: .destructive) {
+                    workspace.deleteHabit(habit)
+                }
             } label: { Image(systemName: "ellipsis").foregroundStyle(LifePalette.muted).padding(8) }
-                .buttonStyle(.plain).accessibilityLabel("Edit \(habit.title)")
+                .accessibilityLabel("Manage \(habit.title)")
         }
         .padding(15).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 13))
         .opacity(done ? 0.78 : 1)
@@ -1194,6 +1200,14 @@ private struct NativeHabitHistoryView: View {
         (0..<7).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: calendar.startOfDay(for: .now)) }
     }
     private var activeHabits: [NativeHabit] { workspace.habits.filter { $0.isActive } }
+    private var last30DayCompletions: Int {
+        lastThirtyDays.reduce(0) { total, date in
+            total + activeHabits.filter { $0.scheduledWeekdays.contains(calendar.component(.weekday, from: date)) && workspace.isHabitComplete($0, on: date) }.count
+        }
+    }
+    private var lastThirtyDays: [Date] {
+        (0..<30).reversed().compactMap { calendar.date(byAdding: .day, value: -$0, to: calendar.startOfDay(for: .now)) }
+    }
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -1216,6 +1230,14 @@ private struct NativeHabitHistoryView: View {
                             }.frame(maxWidth: .infinity)
                         }
                     }
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("MONTHLY CHECK-INS").font(.caption2.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+                            Text("\(last30DayCompletions) completed routines in the last 30 days")
+                                .font(.system(size: 20, weight: .regular, design: .serif)).foregroundStyle(LifePalette.cream)
+                        }
+                        Spacer()
+                    }.padding(15).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 13))
                     Text("HABIT STREAKS").font(.caption.weight(.semibold)).tracking(1.8).foregroundStyle(LifePalette.bronze).padding(.top, 8)
                     ForEach(activeHabits) { habit in
                         HStack {
