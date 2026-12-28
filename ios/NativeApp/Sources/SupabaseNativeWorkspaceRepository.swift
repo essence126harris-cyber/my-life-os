@@ -43,7 +43,7 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case schemaVersion, tasks, notes, schedule, calendarEntries, bills, savings, wellness, completedHabitIDs, habitDay
+        case schemaVersion, tasks, notes, schedule, calendarEntries, bills, savings, wellness, completedHabitIDs, habitDay, habits, habitCompletionHistory
     }
 
     private struct DynamicKey: CodingKey {
@@ -64,7 +64,7 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
         savings = try values.decodeIfPresent(NativeSavingsRecord.self, forKey: .savings) ?? NativeSavingsRecord()
         wellness = try values.decodeIfPresent(NativeWellnessRecord.self, forKey: .wellness)
         completedHabitIDs = try values.decodeIfPresent(Set<String>.self, forKey: .completedHabitIDs) ?? []
-        habitDay = try values.decodeIfPresent(String.self, forKey: .habitDay)
+        habitDay = try values.decodeIfPresent(String.self, forKey: .habitDay)\n        habits = try values.decodeIfPresent([NativeHabit].self, forKey: .habits) ?? []\n        habitCompletionHistory = try values.decodeIfPresent([String: [UUID]].self, forKey: .habitCompletionHistory) ?? [:]
 
         let dynamic = try decoder.container(keyedBy: DynamicKey.self)
         let known = Set(CodingKeys.allCases.map(\.rawValue))
@@ -87,7 +87,7 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
         try values.encode(savings, forKey: key(CodingKeys.savings.rawValue))
         try values.encodeIfPresent(wellness, forKey: key(CodingKeys.wellness.rawValue))
         try values.encode(completedHabitIDs, forKey: key(CodingKeys.completedHabitIDs.rawValue))
-        try values.encodeIfPresent(habitDay, forKey: key(CodingKeys.habitDay.rawValue))
+        try values.encodeIfPresent(habitDay, forKey: key(CodingKeys.habitDay.rawValue))\n        try values.encode(habits, forKey: key(CodingKeys.habits.rawValue))\n        try values.encode(habitCompletionHistory, forKey: key(CodingKeys.habitCompletionHistory.rawValue))
         for (name, value) in unknownFields where !CodingKeys.allCases.map(\.rawValue).contains(name) {
             try values.encode(value, forKey: key(name))
         }
