@@ -53,13 +53,13 @@ struct NativeRecipesView: View {
      Text("Everyday favorites, easy weeknight dinners and fresh inspiration.").font(.title3).foregroundStyle(RecipeStyle.muted)
     }
     HStack(spacing:10){metric("RECIPES","\(RecipeData.all.count)");metric("SAVED","\(saved.count)");metric("MEALS PLANNED","\(meals.count)")}
-    HStack{Image(systemName:"magnifyingglass").foregroundStyle(RecipeStyle.bronze);TextField("Search recipes or ingredients",text:$search).tint(RecipeStyle.bronze);if !search.isEmpty{Button{search=""}{Image(systemName:"xmark.circle.fill")}}}
+    HStack{Image(systemName:"magnifyingglass").foregroundStyle(RecipeStyle.bronze);TextField("Search recipes or ingredients",text:$search).tint(RecipeStyle.bronze);if !search.isEmpty { Button { search = "" } label: { Image(systemName: "xmark.circle.fill") } }
      .padding(14).background(RecipeStyle.panel,in:RoundedRectangle(cornerRadius:13))
     ScrollView(.horizontal,showsIndicators:false){HStack{ForEach(["All","Italian","Mexican","American","Chinese"],id:\.self){v in chip(v,active:cuisine==v){cuisine=v}}}}
     HStack{ForEach(["All","Breakfast","Lunch","Dinner","Snack"],id:\.self){v in chip(v,active:category==v){category=v}}}
     HStack{Text(savedOnly ? "SAVED RECIPES":"THE COLLECTION").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(RecipeStyle.bronze);Spacer();Button(savedOnly ? "Show all":"Saved only"){savedOnly.toggle()}.foregroundStyle(RecipeStyle.rose)}
     if results.isEmpty{ContentUnavailableView("No recipes found",systemImage:"magnifyingglass",description:Text("Try another search or filter."))}
-    else{LazyVGrid(columns:[GridItem(.flexible(),spacing:12),GridItem(.flexible(),spacing:12)],spacing:12){ForEach(results){r in Button{selected=r}{
+    else{LazyVGrid(columns:[GridItem(.flexible(),spacing:12),GridItem(.flexible(),spacing:12)],spacing:12){ForEach(results) { r in Button { selected = r } label: {
      VStack(alignment:.leading,spacing:9){
       HStack{Text(r.cuisine.uppercased()).font(.system(size:9,weight:.bold)).tracking(1).foregroundStyle(RecipeStyle.bronze);Spacer();if saved.contains(r.id){Image(systemName:"heart.fill").foregroundStyle(RecipeStyle.rose)}}
       Text(r.name).font(.system(size:18,design:.serif)).foregroundStyle(RecipeStyle.cream).multilineTextAlignment(.leading).frame(maxWidth:.infinity,minHeight:52,alignment:.topLeading)
@@ -100,12 +100,12 @@ struct NativeRecipesView: View {
  }.padding(24)}.background(RecipeStyle.ink).navigationTitle("Recipe").toolbar{ToolbarItem(placement:.confirmationAction){Button("Done"){selected=nil}.foregroundStyle(RecipeStyle.bronze)}}}.preferredColorScheme(.dark)}
  private func section(_ t:String)->some View{Text(t).font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(RecipeStyle.bronze).padding(.top,8)}
  private func toggleSaved(_ r:NativeRecipe){var v=saved;if v.contains(r.id){v.remove(r.id)}else{v.insert(r.id)};savedJSON=encode(Array(v).sorted())}
- private func addIngredients(_ r:NativeRecipe){var v=ingredients;for x in r.ingredients where !v.contains(where:{$0.caseInsensitiveCompare(x) == .orderedSame}){v.append(x)};groceriesJSON=encode(v)}
+ private func addIngredients(_ r:NativeRecipe){var v=ingredients;for x in r.ingredients where !v.contains(where:{$0.caseInsensitiveCompare(x) == ComparisonResult.orderedSame}){v.append(x)};groceriesJSON=encode(v)}
  private func addMeal(_ r:NativeRecipe){let f=DateFormatter();f.dateFormat="yyyy-MM-dd";let day=f.string(from:date);var v=meals;v.removeAll{$0.date==day && $0.slot==slot};v.append(PlannedRecipe(recipeID:r.id,name:r.name,date:day,slot:slot));mealsJSON=encode(v)}
  private func removeMeal(_ m:PlannedRecipe){mealsJSON=encode(meals.filter{$0.id != m.id})}
  private func encode<T:Encodable>(_ v:T)->String{String(data:(try? JSONEncoder().encode(v)) ?? Data("[]".utf8),encoding:.utf8) ?? "[]"}
  private var mealPlanner:some View{NavigationStack{Form{Section("Choose a meal"){DatePicker("Date",selection:$date,displayedComponents:.date);Picker("Meal",selection:$slot){ForEach(["Breakfast","Lunch","Dinner","Snack"],id:\.self){Text($0)}}}
-  Section("Add from the collection"){ForEach(RecipeData.all){r in Button{addMeal(r);planner=false}{VStack(alignment:.leading){Text(r.name);Text("\(r.cuisine) · \(r.time)").font(.caption).foregroundStyle(.secondary)}}}}
+  Section("Add from the collection"){ForEach(RecipeData.all) { r in Button { addMeal(r); planner = false } label: { VStack(alignment: .leading) { Text(r.name); Text("\(r.cuisine) · \(r.time)").font(.caption).foregroundStyle(.secondary) } } }}
   Section("Planned meals"){ForEach(meals){m in HStack{Text("\(m.date) · \(m.slot)");Spacer();Text(m.name).lineLimit(1)}}}
  }.navigationTitle("Weekly Meal Plan").toolbar{ToolbarItem(placement:.confirmationAction){Button("Done"){planner=false}}}}}
  private var grocerySheet:some View{NavigationStack{List{ForEach(ingredients,id:\.self){Text($0.capitalized)}.onDelete{offsets in var v=ingredients;v.remove(atOffsets:offsets);groceriesJSON=encode(v)}}.navigationTitle("Recipe Grocery List").toolbar{ToolbarItem(placement:.confirmationAction){Button("Done"){groceries=false}}}}}
