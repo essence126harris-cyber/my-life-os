@@ -74,7 +74,7 @@ struct ContentView: View {
                 case .roadmap: WorkspaceRoadmapView()
                 case .importReview: LegacyWorkspaceReviewView()
                 case .recipes: NativeRecipesView()
-                case .planner, .habits, .money, .fitness, .trading, .personal,
+                case .planner, .habits, .money, .fitness, .home, .calendar, .trading, .personal,
                      .groceries, .travel, .mystical:
                     NativeFeatureSectionView(section: selection ?? .overview)
                 }
@@ -913,6 +913,8 @@ private struct NativeFeatureSectionView: View {
             else if section == .habits { NativeHabitsView() }
             else if section == .money { NativeMoneyView() }
             else if section == .fitness { NativeHealthFitnessView() }
+            else if section == .home { NativeHomeView() }
+            else if section == .calendar { NativeAppleCalendarView() }
             else { NativeFeaturePlaceholderView(section: section) }
         }
     }
