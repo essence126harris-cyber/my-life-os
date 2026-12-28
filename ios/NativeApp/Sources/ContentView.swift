@@ -912,6 +912,7 @@ private struct NativeFeatureSectionView: View {
             if section == .planner { NativePlannerView() }
             else if section == .habits { NativeHabitsView() }
             else if section == .money { NativeMoneyView() }
+            else if section == .fitness { NativeHealthFitnessView() }
             else { NativeFeaturePlaceholderView(section: section) }
         }
     }
@@ -1691,5 +1692,271 @@ private struct NativePlannerRoutineEditor: View {
                 }
             }
         }.presentationDetents([.medium, .large])
+    }
+}
+
+
+private struct FitnessRun: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    var date: Date
+    var distance: Double
+    var durationMinutes: Int
+    var notes: String
+    var pace: Double { distance > 0 ? Double(durationMinutes) / distance : 0 }
+}
+
+private struct FitnessPlanItem: Identifiable, Codable, Equatable {
+    var id: UUID = UUID()
+    var title: String
+    var detail: String
+    var date: Date
+}
+
+private struct NativeHealthFitnessView: View {
+    @EnvironmentObject private var workspace: NativeWorkspaceStore
+    @State private var runs: [FitnessRun] = NativeHealthFitnessView.load("native.fitness.runs.v1")
+    @State private var plan: [FitnessPlanItem] = NativeHealthFitnessView.load("native.fitness.plan.v1")
+    @State private var raceName = UserDefaults.standard.string(forKey: "native.fitness.raceName.v1") ?? ""
+    @State private var raceDate = UserDefaults.standard.object(forKey: "native.fitness.raceDate.v1") as? Date ?? Calendar.current.date(byAdding: .month, value: 3, to: .now) ?? .now
+    @State private var showingRunEditor = false
+    @State private var showingPlanEditor = false
+    @State private var showingRaceEditor = false
+
+    private static func load<T: Decodable>(_ key: String) -> T where T: ExpressibleByArrayLiteral {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let value = try? JSONDecoder().decode(T.self, from: data) else { return [] }
+        return value
+    }
+    private func persist<T: Encodable>(_ value: T, key: String) {
+        guard let data = try? JSONEncoder().encode(value) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+    private var weeklyMiles: Double {
+        let start = Calendar.current.date(byAdding: .day, value: -6, to: Calendar.current.startOfDay(for: .now)) ?? .now
+        return runs.filter { $0.date >= start }.reduce(0) { $0 + $1.distance }
+    }
+    private var monthlyMiles: Double {
+        runs.filter { Calendar.current.isDate($0.date, equalTo: .now, toGranularity: .month) }.reduce(0) { $0 + $1.distance }
+    }
+    private var averagePace: Double {
+        let distance = runs.reduce(0) { $0 + $1.distance }
+        return distance > 0 ? Double(runs.reduce(0) { $0 + $1.durationMinutes }) / distance : 0
+    }
+    private var daysToRace: Int { max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now), to: Calendar.current.startOfDay(for: raceDate)).day ?? 0) }
+    private func paceText(_ pace: Double) -> String {
+        guard pace.isFinite, pace > 0 else { return "—" }
+        let minutes = Int(pace)
+        let seconds = Int((pace - Double(minutes)) * 60)
+        return "\(minutes):" + String(format: "%02d", seconds) + " /mi"
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("MY LIFE OS  /  HEALTH & FITNESS").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
+                Text("Strength in every step.").font(.system(size: 36, weight: .regular, design: .serif)).foregroundStyle(LifePalette.cream)
+                Text("Your running, training and everyday wellness in one place.").font(.subheadline).foregroundStyle(LifePalette.muted)
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                    fitnessMetric("THIS WEEK", value: String(format: "%.1f mi", weeklyMiles), symbol: "figure.run")
+                    fitnessMetric("THIS MONTH", value: String(format: "%.1f mi", monthlyMiles), symbol: "calendar")
+                    fitnessMetric("RUNS LOGGED", value: "\(runs.count)", symbol: "shoeprints.fill")
+                    fitnessMetric("AVERAGE PACE", value: paceText(averagePace), symbol: "speedometer")
+                }
+                VStack(alignment: .leading, spacing: 13) {
+                    HStack {
+                        Label("WELLNESS TODAY", systemImage: "heart.text.square").font(.caption.weight(.semibold)).tracking(1.3).foregroundStyle(LifePalette.bronze)
+                        Spacer()
+                        Text(Date.now.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(LifePalette.muted)
+                    }
+                    HStack {
+                        Label("Water", systemImage: "drop.fill").foregroundStyle(LifePalette.cream)
+                        Spacer()
+                        Text("\(workspace.wellness.waterOunces) oz").foregroundStyle(LifePalette.cream)
+                        Button("+8") { workspace.updateWellness(waterOunces: workspace.wellness.waterOunces + 8) }.buttonStyle(.bordered).tint(LifePalette.bronze)
+                    }
+                    ProgressView(value: min(1, Double(workspace.wellness.waterOunces) / 64)).tint(LifePalette.rose)
+                    Text("Daily hydration guide: 64 oz (adjust to your needs).").font(.caption).foregroundStyle(LifePalette.muted)
+                }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                HStack {
+                    Text("RUNNING LOG").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+                    Spacer()
+                    Button { showingRunEditor = true } label: { Label("Log a run", systemImage: "plus") }.font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
+                }
+                if runs.isEmpty {
+                    emptyFitnessCard("Your running story starts here.", detail: "Log a run to build your mileage history and track your pace.")
+                } else {
+                    ForEach(runs.sorted { $0.date > $1.date }) { run in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(run.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(LifePalette.bronze)
+                                Spacer()
+                                Menu {
+                                    Button("Delete run", role: .destructive) {
+                                        runs.removeAll { $0.id == run.id }
+                                        persist(runs, key: "native.fitness.runs.v1")
+                                    }
+                                } label: { Image(systemName: "ellipsis").foregroundStyle(LifePalette.muted) }
+                            }
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(String(format: "%.2f mi", run.distance)).font(.system(size: 25, weight: .medium, design: .serif)).foregroundStyle(LifePalette.cream)
+                                Spacer()
+                                Text(paceText(run.pace)).font(.subheadline).foregroundStyle(LifePalette.muted)
+                                Text("\(run.durationMinutes) min").font(.subheadline).foregroundStyle(LifePalette.cream)
+                            }
+                            if !run.notes.isEmpty { Text(run.notes).font(.caption).foregroundStyle(LifePalette.muted) }
+                        }.padding(16).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                }
+                HStack {
+                    Text("TRAINING PLAN").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+                    Spacer()
+                    Button { showingPlanEditor = true } label: { Label("Add session", systemImage: "plus") }.font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
+                }
+                if plan.isEmpty {
+                    emptyFitnessCard("Make your next run intentional.", detail: "Add training sessions with a date and workout focus.")
+                } else {
+                    ForEach(plan.sorted { $0.date < $1.date }) { item in
+                        HStack(spacing: 12) {
+                            VStack(spacing: 2) {
+                                Text(item.date.formatted(.dateTime.month(.abbreviated))).font(.caption2.weight(.semibold)).foregroundStyle(LifePalette.bronze)
+                                Text(item.date.formatted(.dateTime.day())).font(.title3.weight(.semibold)).foregroundStyle(LifePalette.cream)
+                            }.frame(width: 42)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(LifePalette.cream)
+                                Text(item.detail).font(.caption).foregroundStyle(LifePalette.muted)
+                            }
+                            Spacer()
+                            Button(role: .destructive) {
+                                plan.removeAll { $0.id == item.id }
+                                persist(plan, key: "native.fitness.plan.v1")
+                            } label: { Image(systemName: "trash") }.tint(LifePalette.muted)
+                        }.padding(14).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
+                    }
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label("RACE COUNTDOWN", systemImage: "flag.checkered").font(.caption.weight(.semibold)).tracking(1.3).foregroundStyle(LifePalette.bronze)
+                        Spacer()
+                        Button("Edit") { showingRaceEditor = true }.font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
+                    }
+                    Text(raceName.isEmpty ? "Your next finish line" : raceName).font(.system(size: 23, design: .serif)).foregroundStyle(LifePalette.cream)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("\(daysToRace)").font(.system(size: 38, weight: .medium, design: .serif)).foregroundStyle(LifePalette.cream)
+                        Text("days to go · \(raceDate.formatted(date: .long, time: .omitted))").font(.caption).foregroundStyle(LifePalette.muted)
+                    }
+                }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+            }.padding(26).frame(maxWidth: 1050, alignment: .leading).frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .background(LifePalette.ink)
+        .navigationTitle("Health & Fitness")
+        .accessibilityIdentifier("fitness.dashboard")
+        .sheet(isPresented: $showingRunEditor) {
+            FitnessRunEditor { run in
+                runs.append(run)
+                persist(runs, key: "native.fitness.runs.v1")
+            }
+        }
+        .sheet(isPresented: $showingPlanEditor) {
+            FitnessPlanEditor { item in
+                plan.append(item)
+                persist(plan, key: "native.fitness.plan.v1")
+            }
+        }
+        .sheet(isPresented: $showingRaceEditor) {
+            FitnessRaceEditor(name: raceName, date: raceDate) { name, date in
+                raceName = name
+                raceDate = date
+                UserDefaults.standard.set(name, forKey: "native.fitness.raceName.v1")
+                UserDefaults.standard.set(date, forKey: "native.fitness.raceDate.v1")
+            }
+        }
+    }
+
+    private func fitnessMetric(_ title: String, value: String, symbol: String) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Image(systemName: symbol).foregroundStyle(LifePalette.bronze)
+            Text(title).font(.caption2.weight(.semibold)).tracking(1).foregroundStyle(LifePalette.muted)
+            Text(value).font(.system(size: 25, weight: .medium, design: .serif)).foregroundStyle(LifePalette.cream)
+        }.frame(maxWidth: .infinity, minHeight: 92, alignment: .leading).padding(16).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 15))
+    }
+    private func emptyFitnessCard(_ title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: 20, design: .serif)).foregroundStyle(LifePalette.cream)
+            Text(detail).font(.subheadline).foregroundStyle(LifePalette.muted)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 15))
+    }
+}
+
+private struct FitnessRunEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var date = Date.now
+    @State private var distance = ""
+    @State private var duration = ""
+    @State private var notes = ""
+    let onSave: (FitnessRun) -> Void
+    var body: some View {
+        NavigationStack {
+            Form {
+                DatePicker("Run date", selection: $date, displayedComponents: .date)
+                TextField("Distance (miles)", text: $distance).keyboardType(.decimalPad)
+                TextField("Duration (minutes)", text: $duration).keyboardType(.numberPad)
+                TextField("Notes", text: $notes, axis: .vertical)
+            }.navigationTitle("Log a run").toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        guard let miles = Double(distance), miles > 0, miles.isFinite,
+                              let minutes = Int(duration), minutes > 0 else { return }
+                        onSave(FitnessRun(date: date, distance: miles, durationMinutes: minutes, notes: notes.trimmingCharacters(in: .whitespacesAndNewlines)))
+                        dismiss()
+                    }.disabled((Double(distance) ?? 0) <= 0 || (Int(duration) ?? 0) <= 0)
+                }
+            }
+        }.preferredColorScheme(.dark)
+    }
+}
+
+private struct FitnessPlanEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var date = Date.now
+    @State private var title = ""
+    @State private var detail = ""
+    let onSave: (FitnessPlanItem) -> Void
+    var body: some View {
+        NavigationStack {
+            Form {
+                DatePicker("Session date", selection: $date, displayedComponents: .date)
+                TextField("Workout (e.g. Easy 3 miles)", text: $title)
+                TextField("Details", text: $detail)
+            }.navigationTitle("Training session").toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !clean.isEmpty else { return }
+                        onSave(FitnessPlanItem(title: clean, detail: detail.trimmingCharacters(in: .whitespacesAndNewlines), date: date))
+                        dismiss()
+                    }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }.preferredColorScheme(.dark)
+    }
+}
+
+private struct FitnessRaceEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State var name: String
+    @State var date: Date
+    let onSave: (String, Date) -> Void
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Race name", text: $name)
+                DatePicker("Race date", selection: $date, displayedComponents: .date)
+            }.navigationTitle("Race countdown").toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(name.trimmingCharacters(in: .whitespacesAndNewlines), date); dismiss() } }
+            }
+        }.preferredColorScheme(.dark)
     }
 }
