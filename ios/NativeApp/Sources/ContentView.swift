@@ -1106,12 +1106,16 @@ private struct NativeHabitsView: View {
             }
             Spacer(minLength: 4)
             Menu {
-                Button("Edit habit", systemImage: "pencil") {
+                Button {
                     editorHabit = habit
                     showingEditor = true
+                } label: {
+                    Label("Edit habit", systemImage: "pencil")
                 }
-                Button("Delete habit", systemImage: "trash", role: .destructive) {
+                Button(role: .destructive) {
                     workspace.deleteHabit(habit)
+                } label: {
+                    Label("Delete habit", systemImage: "trash")
                 }
             } label: { Image(systemName: "ellipsis").foregroundStyle(LifePalette.muted).padding(8) }
                 .accessibilityLabel("Manage \(habit.title)")
@@ -1163,7 +1167,9 @@ private struct NativeHabitEditor: View {
                 }
                 Section("Repeat on") {
                     HStack(spacing: 6) {
-                        ForEach(dayNames, id: \.0) { day, label in
+                        ForEach(dayNames.indices, id: \.self) { index in
+                            let day = dayNames[index].0
+                            let label = dayNames[index].1
                             let selected = weekdays.contains(day)
                             Button {
                                 if selected { weekdays.remove(day) } else { weekdays.insert(day) }
