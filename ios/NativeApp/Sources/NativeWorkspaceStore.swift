@@ -216,7 +216,13 @@ final class NativeWorkspaceStore: ObservableObject {
     func habitBestStreak(_ habit: NativeHabit) -> Int {
         let calendar = Calendar.current
         let days = habitCompletionHistory.keys.sorted()
-        guard let first = days.first, let start = ISO8601DateFormatter().date(from: first + "T00:00:00Z") else { return 0 }
+        guard let first = days.first else { return 0 }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let start = formatter.date(from: first) else { return 0 }
         let end = Date.now
         var cursor = calendar.startOfDay(for: start)
         var best = 0
@@ -256,7 +262,7 @@ final class NativeWorkspaceStore: ObservableObject {
         } catch {
             throw RecoveryBackupError.invalidPayload
         }
-        guard (1...2).contains(snapshot.schemaVersion) else {
+        guard (1...3).contains(snapshot.schemaVersion) else {
             throw RecoveryBackupError.unsupportedVersion
         }
         restoreCloudSnapshot(snapshot)
