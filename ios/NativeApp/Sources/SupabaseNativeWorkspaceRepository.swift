@@ -15,10 +15,12 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
     public var wellness: NativeWellnessRecord?
     public var completedHabitIDs: Set<String>
     public var habitDay: String?
+    public var habits: [NativeHabit]
+    public var habitCompletionHistory: [String: [UUID]]
     var unknownFields: [String: NativeJSONValue]
 
     public init(
-        schemaVersion: Int = 2,
+        schemaVersion: Int = 3,
         tasks: [NativeTask] = [],
         notes: [NativeNote] = [],
         schedule: [NativeScheduleItem] = [],
@@ -27,7 +29,9 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
         savings: NativeSavingsRecord = NativeSavingsRecord(),
         wellness: NativeWellnessRecord? = nil,
         completedHabitIDs: Set<String> = [],
-        habitDay: String? = nil
+        habitDay: String? = nil,
+        habits: [NativeHabit] = [],
+        habitCompletionHistory: [String: [UUID]] = [:]
     ) {
         self.schemaVersion = schemaVersion
         self.tasks = tasks
@@ -39,6 +43,8 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
         self.wellness = wellness
         self.completedHabitIDs = completedHabitIDs
         self.habitDay = habitDay
+        self.habits = habits
+        self.habitCompletionHistory = habitCompletionHistory
         self.unknownFields = [:]
     }
 
@@ -64,7 +70,9 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
         savings = try values.decodeIfPresent(NativeSavingsRecord.self, forKey: .savings) ?? NativeSavingsRecord()
         wellness = try values.decodeIfPresent(NativeWellnessRecord.self, forKey: .wellness)
         completedHabitIDs = try values.decodeIfPresent(Set<String>.self, forKey: .completedHabitIDs) ?? []
-        habitDay = try values.decodeIfPresent(String.self, forKey: .habitDay)\n        habits = try values.decodeIfPresent([NativeHabit].self, forKey: .habits) ?? []\n        habitCompletionHistory = try values.decodeIfPresent([String: [UUID]].self, forKey: .habitCompletionHistory) ?? [:]
+        habitDay = try values.decodeIfPresent(String.self, forKey: .habitDay)
+        habits = try values.decodeIfPresent([NativeHabit].self, forKey: .habits) ?? []
+        habitCompletionHistory = try values.decodeIfPresent([String: [UUID]].self, forKey: .habitCompletionHistory) ?? [:]
 
         let dynamic = try decoder.container(keyedBy: DynamicKey.self)
         let known = Set(CodingKeys.allCases.map(\.rawValue))
@@ -87,7 +95,9 @@ public struct NativeWorkspaceSnapshot: Codable, Equatable, Sendable {
         try values.encode(savings, forKey: key(CodingKeys.savings.rawValue))
         try values.encodeIfPresent(wellness, forKey: key(CodingKeys.wellness.rawValue))
         try values.encode(completedHabitIDs, forKey: key(CodingKeys.completedHabitIDs.rawValue))
-        try values.encodeIfPresent(habitDay, forKey: key(CodingKeys.habitDay.rawValue))\n        try values.encode(habits, forKey: key(CodingKeys.habits.rawValue))\n        try values.encode(habitCompletionHistory, forKey: key(CodingKeys.habitCompletionHistory.rawValue))
+        try values.encodeIfPresent(habitDay, forKey: key(CodingKeys.habitDay.rawValue))
+        try values.encode(habits, forKey: key(CodingKeys.habits.rawValue))
+        try values.encode(habitCompletionHistory, forKey: key(CodingKeys.habitCompletionHistory.rawValue))
         for (name, value) in unknownFields where !CodingKeys.allCases.map(\.rawValue).contains(name) {
             try values.encode(value, forKey: key(name))
         }
