@@ -23,7 +23,7 @@ concurrency:
 jobs:
   native-ipad:
     name: Build native SwiftUI app
-    runs-on: macos-latest
+    runs-on: [self-hosted, macOS, X64]
     timeout-minutes: 45
     steps:
       - name: Checkout
