@@ -76,7 +76,7 @@ struct ContentView: View {
                 case .notes: NotesView()
                 case .roadmap: WorkspaceRoadmapView()
                 case .importReview: LegacyWorkspaceReviewView()
-                case .recipes: NativeRecipesView()
+                case .recipes: NativeRecipesView(onOpenGroceries: { selection = .groceries })
                 case .groceries: NativeGroceriesView()
                 case .planner, .habits, .money, .fitness, .home, .calendar, .trading, .personal,
                      .travel, .mystical:

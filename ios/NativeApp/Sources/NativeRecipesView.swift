@@ -22,9 +22,10 @@ private enum RecipeStyle {
 }
 
 struct NativeRecipesView: View {
+ var onOpenGroceries: () -> Void = {}
  @AppStorage("my-life-os.native.recipes.saved.v1") private var savedJSON="[]"
  @AppStorage("my-life-os.native.recipes.meals.v1") private var mealsJSON="[]"
- @AppStorage("my-life-os.native.recipes.groceries.v1") private var groceriesJSON="[]"
+ @AppStorage("native.groceries.list.v1") private var groceriesJSON="[]"
  @State private var search=""
  @State private var cuisine="All"
  @State private var category="All"
@@ -37,7 +38,7 @@ struct NativeRecipesView: View {
 
  private var saved:Set<String>{Set((try? JSONDecoder().decode([String].self,from:Data(savedJSON.utf8))) ?? [])}
  private var meals:[PlannedRecipe]{(try? JSONDecoder().decode([PlannedRecipe].self,from:Data(mealsJSON.utf8))) ?? []}
- private var ingredients:[String]{(try? JSONDecoder().decode([String].self,from:Data(groceriesJSON.utf8))) ?? []}
+ private var ingredients:[NativeGroceryItem]{(try? JSONDecoder().decode([NativeGroceryItem].self,from:Data(groceriesJSON.utf8))) ?? []}
  private var results:[NativeRecipe]{RecipeData.all.filter{r in
   (cuisine=="All" || r.cuisine==cuisine) && (category=="All" || r.category==category) &&
   (!savedOnly || saved.contains(r.id)) &&
@@ -103,7 +104,7 @@ struct NativeRecipesView: View {
   Text(r.name).font(.system(size:34,design:.serif)).foregroundStyle(RecipeStyle.cream)
   HStack{Label(r.time,systemImage:"clock");Label("\(r.ingredients.count) ingredients",systemImage:"basket")}.font(.subheadline).foregroundStyle(RecipeStyle.muted)
   HStack{Button{toggleSaved(r)}label:{Label(saved.contains(r.id) ? "Saved":"Save recipe",systemImage:saved.contains(r.id) ? "heart.fill":"heart")}.buttonStyle(.borderedProminent).tint(RecipeStyle.rose)
-   Button{addIngredients(r)}label:{Label("Add ingredients",systemImage:"basket.badge.plus")}.buttonStyle(.bordered).tint(RecipeStyle.bronze)}
+   Button{addIngredients(r);selected=nil;onOpenGroceries()}label:{Label("Add ingredients",systemImage:"basket.badge.plus")}.buttonStyle(.bordered).tint(RecipeStyle.bronze)}
   Button{addMeal(r);selected=nil}label:{Label("Add to meal plan",systemImage:"calendar.badge.plus")}.buttonStyle(.bordered).tint(RecipeStyle.bronze)
   section("INGREDIENTS")
   ForEach(r.ingredients,id:\.self){Text("•  \($0.capitalized)").foregroundStyle(RecipeStyle.cream)}
@@ -118,10 +119,10 @@ struct NativeRecipesView: View {
   var updated = ingredients
   for ingredient in recipe.ingredients {
    let alreadyAdded = updated.contains {
-    $0.localizedCaseInsensitiveCompare(ingredient) == .orderedSame
+    $0.name.localizedCaseInsensitiveCompare(ingredient) == .orderedSame
    }
    if !alreadyAdded {
-    updated.append(ingredient)
+    updated.append(NativeGroceryItem(name: ingredient))
    }
   }
   groceriesJSON = encode(updated)
@@ -173,5 +174,5 @@ struct NativeRecipesView: View {
    }
   }
  }
- private var grocerySheet:some View{NavigationStack{List{ForEach(ingredients,id:\.self){Text($0.capitalized)}.onDelete{offsets in var v=ingredients;v.remove(atOffsets:offsets);groceriesJSON=encode(v)}}.navigationTitle("Recipe Grocery List").toolbar{ToolbarItem(placement:.confirmationAction){Button("Done"){groceries=false}}}}}
+ private var grocerySheet:some View{NavigationStack{List{ForEach(ingredients){Text($0.name.capitalized)}.onDelete{offsets in var v=ingredients;v.remove(atOffsets:offsets);groceriesJSON=encode(v)}}.navigationTitle("Recipe Grocery List").toolbar{ToolbarItem(placement:.confirmationAction){Button("Done"){groceries=false}}}}}
 }

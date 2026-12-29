@@ -1,7 +1,7 @@
 import SwiftUI
 import Foundation
 
-private struct GroceryItem: Identifiable, Codable {
+struct NativeGroceryItem: Identifiable, Codable {
     var id = UUID()
     var name: String
     var quantity = 1
@@ -42,9 +42,9 @@ struct NativeGroceriesView: View {
     @State private var showAdd = false
     @State private var showReview = false
     private static let key = "native.groceries.list.v1"
-    private static func load() -> [GroceryItem] {
+    private static func load() -> [NativeGroceryItem] {
         guard let data = UserDefaults.standard.data(forKey:key),
-              let decoded = try? JSONDecoder().decode([GroceryItem].self,from:data) else { return [] }
+              let decoded = try? JSONDecoder().decode([NativeGroceryItem].self,from:data) else { return [] }
         return decoded
     }
     private func save() { if let data = try? JSONEncoder().encode(items) { UserDefaults.standard.set(data,forKey:Self.key) } }
@@ -120,7 +120,7 @@ struct NativeGroceriesView: View {
                         ToolbarItem(placement:.confirmationAction) {
                             Button("Add") {
                                 let value=addName.trimmingCharacters(in:.whitespacesAndNewlines)
-                                if !value.isEmpty { items.append(GroceryItem(name:value));save() }
+                                if !value.isEmpty { items.append(NativeGroceryItem(name:value));save() }
                                 showAdd=false
                             }.disabled(addName.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
                         }
@@ -146,7 +146,7 @@ struct NativeGroceriesView: View {
         let title=product.description ?? "Kroger product"
         if let i=items.firstIndex(where:{ (product.upc != nil && $0.upc==product.upc) || $0.name.localizedCaseInsensitiveCompare(title) == .orderedSame }) {
             items[i].quantity=min(99,items[i].quantity+1);items[i].price=product.regularPrice ?? items[i].price
-        } else { items.append(GroceryItem(name:title,upc:product.upc,price:product.regularPrice)) }
+        } else { items.append(NativeGroceryItem(name:title,upc:product.upc,price:product.regularPrice)) }
         save()
     }
     private func url(_ action:String,_ parameters:[String:String])->URL? {
