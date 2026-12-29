@@ -180,13 +180,13 @@ struct NativeGroceriesView: View {
     }
     private func submitCart() async {
         let cart=items.compactMap { item -> [String:Any]? in guard let upc=item.upc else{return nil}; return ["upc":upc,"quantity":item.quantity,"modality":cartModality] }
-        guard cart.count == items.count, !cart.isEmpty else { error="Every cart item must have a Kroger UPC."; return }
+        guard cart.count == items.count, !cart.isEmpty else { self.error="Every cart item must have a Kroger UPC."; return }
         do { _ = try await oauthRequest(action:"cart",payload:["items":cart]); showReview=false; error=nil } catch { self.error="Kroger could not add the items. Reconnect your account and try again." }
     }
     private func handleKrogerCallback(_ url:URL) {
         guard url.scheme=="mylifeos",url.host=="kroger",url.path=="/callback" else{return}
         let status=URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems?.first(where:{$0.name=="status"})?.value
-        Task { await refreshKrogerStatus(); if status != "connected" { error="Kroger sign-in did not complete. Please try again." } }
+        Task { await refreshKrogerStatus(); if status != "connected" { self.error="Kroger sign-in did not complete. Please try again." } }
     }
     private struct KrogerStatus:Decodable { let connected:Bool }
 
@@ -201,7 +201,7 @@ struct NativeGroceriesView: View {
         save()
     }
     private func url(_ action:String,_ parameters:[String:String])->URL? {
-        guard let base=NativeRuntimeConfiguration.supabaseURL,NativeRuntimeConfiguration.canAccessBackend else {error="Supabase project URL and publishable key are not configured.";return nil}
+        guard let base=NativeRuntimeConfiguration.supabaseURL,NativeRuntimeConfiguration.canAccessBackend else {self.error="Supabase project URL and publishable key are not configured.";return nil}
         var c=URLComponents(url:base.appendingPathComponent("functions/v1/kroger-catalog"),resolvingAgainstBaseURL:false)
         c?.queryItems=[URLQueryItem(name:"action",value:action)]+parameters.map{URLQueryItem(name:$0.key,value:$0.value)}
         return c?.url
