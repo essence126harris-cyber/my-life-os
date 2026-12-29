@@ -150,6 +150,11 @@ public final class NativeAuthenticationController: ObservableObject {
         }
     }
 
+    public func authenticatedAccessToken() async throws -> String? {
+        guard let supabase = provider as? SupabaseNativeAuthentication else { return nil }
+        return try await supabase.accessToken()
+    }
+
     public func signOut() async {
         guard !isBusy else { return }
         isBusy = true
