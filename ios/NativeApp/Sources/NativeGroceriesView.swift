@@ -144,7 +144,7 @@ struct NativeGroceriesView: View {
     private func change(_ item:GroceryItem,_ delta:Int) { guard let i=items.firstIndex(where:{$0.id==item.id}) else{return};items[i].quantity=min(99,max(1,items[i].quantity+delta));save() }
     private func add(_ product:KrogerProducts.Product) {
         let title=product.description ?? "Kroger product"
-        if let i=items.firstIndex(where:{ (product.upc != nil && $0.upc==product.upc) || $0.name.localizedCaseInsensitiveCompare(title)==.orderedSame }) {
+        if let i=items.firstIndex(where:{ (product.upc != nil && $0.upc==product.upc) || $0.name.localizedCaseInsensitiveCompare(title) == .orderedSame }) {
             items[i].quantity=min(99,items[i].quantity+1);items[i].price=product.regularPrice ?? items[i].price
         } else { items.append(GroceryItem(name:title,upc:product.upc,price:product.regularPrice)) }
         save()
@@ -172,6 +172,6 @@ struct NativeGroceriesView: View {
     }
     private func run(_ work:() async throws->Void) async {
         busy=true;error=nil;defer{busy=false}
-        do{try await work()}catch{error="Kroger catalog is unavailable. Verify the Supabase Edge Function is deployed and try again."}
+        do { try await work() } catch { self.error = "Kroger catalog is unavailable. Verify the Supabase Edge Function is deployed and try again." }
     }
 }
