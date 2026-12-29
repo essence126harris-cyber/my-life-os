@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import UIKit
 
 struct NativeGroceryItem: Identifiable, Codable {
     var id = UUID()
@@ -30,6 +31,8 @@ private struct KrogerLocations: Decodable {
     let data: [Location]
 }
 struct NativeGroceriesView: View {
+    @EnvironmentObject private var authentication: NativeAuthenticationController
+    @Environment(\.openURL) private var openURL
     @State private var items = Self.load()
     @State private var zip = ""
     @State private var term = ""
@@ -41,6 +44,9 @@ struct NativeGroceriesView: View {
     @State private var addName = ""
     @State private var showAdd = false
     @State private var showReview = false
+    @State private var krogerConnected = false
+    @State private var cartModality = "PICKUP"
+    @State private var showCartConfirmation = false
     private static let key = "native.groceries.list.v1"
     private static func load() -> [NativeGroceryItem] {
         guard let data = UserDefaults.standard.data(forKey:key),
@@ -60,7 +66,11 @@ struct NativeGroceriesView: View {
                     Text("Build your list and check prices at your selected Kroger store.").font(.subheadline).foregroundStyle(.secondary)
                 }
                 VStack(alignment:.leading,spacing:12) {
-                    heading("YOUR KROGER STORE","storefront")
+                    HStack { heading("YOUR KROGER STORE","storefront"); Spacer(); if krogerConnected { Label("Connected",systemImage:"checkmark.circle.fill").font(.caption).foregroundStyle(.green) } }
+                    HStack {
+                        Button { Task { await connectKroger() } } label: { Label(krogerConnected ? "Reconnect Kroger" : "Connect Kroger",systemImage:"link") }.buttonStyle(.borderedProminent).tint(bronze).disabled(busy)
+                        if krogerConnected { Button("Disconnect") { Task { await disconnectKroger() } }.buttonStyle(.bordered).tint(.red) }
+                    }
                     HStack {
                         TextField("ZIP code",text:$zip).keyboardType(.numberPad).textFieldStyle(.roundedBorder).frame(maxWidth:160)
                         Button("Find stores") { Task { await findStores() } }.buttonStyle(.borderedProminent).tint(bronze).disabled(zip.count != 5 || busy)
@@ -107,6 +117,7 @@ struct NativeGroceriesView: View {
                         }.font(.subheadline)
                     }
                     HStack { Text("\(items.count) items"); Spacer(); Text("Estimated "+Self.money(total)).fontWeight(.semibold) }.font(.caption).foregroundStyle(.secondary)
+                    Picker("Fulfillment",selection:$cartModality) { Text("Pickup").tag("PICKUP"); Text("Delivery").tag("DELIVERY"); Text("Shipping").tag("SHIP") }.pickerStyle(.segmented)
                     Button { showReview=true } label:{Label("Review Kroger cart",systemImage:"cart")}.buttonStyle(.borderedProminent).tint(bronze).disabled(items.isEmpty)
                 }.padding(18).background(panel,in:RoundedRectangle(cornerRadius:16))
                 if let error { Text(error).font(.footnote).foregroundStyle(.orange) }
@@ -133,12 +144,51 @@ struct NativeGroceriesView: View {
                     Section("Review quantities") {
                         ForEach(items) { item in HStack { Text(item.name+" × \(item.quantity)"); Spacer(); Text(item.price.map{Self.money($0*Decimal(item.quantity))} ?? "—") } }
                     }
-                    Section { Text("Customer Kroger authorization and confirmed cart submission are not connected yet. This review sends no items to Kroger.") }
+                    Section("Fulfillment") { Text(cartModality.capitalized) }
+                    Section { Button("Confirm and add to Kroger cart") { showCartConfirmation=true }.disabled(!krogerConnected || items.contains(where:{$0.upc == nil})) }
+                    if items.contains(where:{$0.upc == nil}) { Section { Text("Remove manually added items without a Kroger UPC before submitting.") } }
                     Section { HStack { Text("Estimated subtotal"); Spacer(); Text(Self.money(total)) } }
                 }.navigationTitle("Cart review").toolbar { ToolbarItem(placement:.confirmationAction){Button("Done"){showReview=false}} }
             }.presentationDetents([.medium,.large])
         }
+        .confirmationDialog("Add these items to your Kroger cart?", isPresented:$showCartConfirmation, titleVisibility:.visible) {
+            Button("Confirm cart submission", role:.destructive) { Task { await submitCart() } }
+            Button("Cancel", role:.cancel) {}
+        } message: { Text("This will send the listed UPCs and quantities to your connected Kroger account.") }
+        .task { await refreshKrogerStatus() }
+        .onOpenURL { handleKrogerCallback($0) }
     }
+
+    private func oauthURL() -> URL? { NativeRuntimeConfiguration.supabaseURL?.appendingPathComponent("functions/v1/kroger-oauth") }
+    private func oauthRequest(action:String, payload:[String:Any] = [:]) async throws -> Data {
+        guard let endpoint=oauthURL(), let token=try await authentication.authenticatedAccessToken(), let key=NativeRuntimeConfiguration.supabasePublishableKey else { throw URLError(.userAuthenticationRequired) }
+        var request=URLRequest(url:endpoint); request.httpMethod="POST"; request.setValue(key,forHTTPHeaderField:"apikey"); request.setValue("Bearer "+token,forHTTPHeaderField:"Authorization"); request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+        var body=payload; body["action"]=action; request.httpBody=try JSONSerialization.data(withJSONObject:body)
+        let (data,response)=try await URLSession.shared.data(for:request)
+        guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
+        return data
+    }
+    private func connectKroger() async {
+        await run { let data=try await oauthRequest(action:"start"); let result=try JSONDecoder().decode([String:String].self,from:data); guard let raw=result["authorization_url"],let url=URL(string:raw) else { throw URLError(.badURL) }; await MainActor.run { openURL(url) } }
+    }
+    private func refreshKrogerStatus() async {
+        do { let data=try await oauthRequest(action:"status"); let result=try JSONDecoder().decode(KrogerStatus.self,from:data); krogerConnected=result.connected } catch { krogerConnected=false }
+    }
+    private func disconnectKroger() async {
+        do { _ = try await oauthRequest(action:"disconnect"); krogerConnected=false } catch { error="Unable to disconnect Kroger. Please try again." }
+    }
+    private func submitCart() async {
+        let cart=items.compactMap { item -> [String:Any]? in guard let upc=item.upc else{return nil}; return ["upc":upc,"quantity":item.quantity,"modality":cartModality] }
+        guard cart.count == items.count, !cart.isEmpty else { error="Every cart item must have a Kroger UPC."; return }
+        do { _ = try await oauthRequest(action:"cart",payload:["items":cart]); showReview=false; error=nil } catch { self.error="Kroger could not add the items. Reconnect your account and try again." }
+    }
+    private func handleKrogerCallback(_ url:URL) {
+        guard url.scheme=="mylifeos",url.host=="kroger",url.path=="/callback" else{return}
+        let status=URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems?.first(where:{$0.name=="status"})?.value
+        Task { await refreshKrogerStatus(); if status != "connected" { error="Kroger sign-in did not complete. Please try again." } }
+    }
+    private struct KrogerStatus:Decodable { let connected:Bool }
+
     private func heading(_ title:String,_ icon:String)->some View { Label(title,systemImage:icon).font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(bronze) }
     private static func money(_ value:Decimal)->String { let f=NumberFormatter();f.numberStyle = .currency;return f.string(from:value as NSDecimalNumber) ?? "$0.00" }
     private func change(_ item:NativeGroceryItem,_ delta:Int) { guard let i=items.firstIndex(where:{$0.id==item.id}) else{return};items[i].quantity=min(99,max(1,items[i].quantity+delta));save() }
