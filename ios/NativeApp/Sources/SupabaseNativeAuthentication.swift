@@ -57,6 +57,8 @@ public final class SupabaseNativeAuthentication: NativeAuthentication, @unchecke
         throw NativeAuthError.providerNotConfigured(provider)
     }
 
+    public func accessToken() async throws -> String { try await client.auth.session.accessToken }
+
     public func signOut() async throws {
         try await client.auth.signOut()
     }
