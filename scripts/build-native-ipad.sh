@@ -23,15 +23,29 @@ swift test --package-path "$ROOT"
 echo "== Discover Xcode targets and schemes =="
 xcodebuild -list -project "$PROJECT"
 
-echo "== Select an available iPad Simulator for XCTest =="
+echo "== Create a clean, temporary iPad Simulator for XCTest =="
 command -v xcrun >/dev/null || { echo "ERROR: xcrun is required for simulator tests." >&2; exit 1; }
 DEVICE_JSON="$(xcrun simctl list devices available --json)"
-DEVICE_UDID="$(python3 -c 'import json,sys; data=json.load(sys.stdin); devices=[d for group in data.get("devices",{}).values() for d in group if d.get("isAvailable") and d.get("name","").lower().startswith("ipad")]; print(devices[0]["udid"] if devices else "")' <<< "$DEVICE_JSON")"
-if [[ -z "$DEVICE_UDID" ]]; then
-  echo "ERROR: No available iPad Simulator device was found."
+SIMULATOR_SPEC="$(python3 -c 'import json,sys; data=json.load(sys.stdin); choices=[(runtime,d) for runtime,group in data.get("devices",{}).items() for d in group if d.get("isAvailable") and d.get("name","").lower().startswith("ipad") and d.get("deviceTypeIdentifier")]; choices.sort(key=lambda x: (("ipad pro" not in x[1]["name"].lower()), ("m4" not in x[1]["name"].lower()), x[1]["name"])); print(choices[0][0]+"|"+choices[0][1]["deviceTypeIdentifier"] if choices else "")' <<< "$DEVICE_JSON")"
+if [[ -z "$SIMULATOR_SPEC" ]]; then
+  echo "ERROR: No available iPad Simulator device type/runtime was found."
   xcrun simctl list devices available
   exit 1
 fi
+SIMULATOR_RUNTIME="${SIMULATOR_SPEC%%|*}"
+SIMULATOR_DEVICE_TYPE="${SIMULATOR_SPEC#*|}"
+SIMULATOR_NAME="MyLifeOS-CI-iPad-$GITHUB_RUN_ID"
+DEVICE_UDID="$(xcrun simctl create "$SIMULATOR_NAME" "$SIMULATOR_DEVICE_TYPE" "$SIMULATOR_RUNTIME")"
+if [[ -z "$DEVICE_UDID" ]]; then
+  echo "ERROR: Could not create a clean iPad Simulator."
+  exit 1
+fi
+cleanup_simulator() {
+  xcrun simctl shutdown "$DEVICE_UDID" >/dev/null 2>&1 || true
+  xcrun simctl delete "$DEVICE_UDID" >/dev/null 2>&1 || true
+}
+trap cleanup_simulator EXIT
+echo "Created clean simulator: $SIMULATOR_NAME ($DEVICE_UDID)"
 TEST_DESTINATION="platform=iOS Simulator,id=$DEVICE_UDID"
 echo "XCTest destination: $TEST_DESTINATION"
 
