@@ -87,7 +87,16 @@ public final class SupabaseNativeAuthentication: NativeAuthentication, @unchecke
 /// Supabase identity that cannot access the legacy AppDeploy workspace.
 public enum NativeAuthenticationFactory {
     @MainActor
-    public static func makeDevelopmentController() -> NativeAuthenticationController {
-        NativeAuthenticationController(provider: UnconfiguredNativeAuthentication())
+    public static func makeDevelopmentController(
+        projectURL: URL?,
+        publishableKey: String?
+    ) -> NativeAuthenticationController {
+        guard let provider = SupabaseNativeAuthentication(
+            projectURL: projectURL,
+            publishableKey: publishableKey
+        ) else {
+            return NativeAuthenticationController(provider: UnconfiguredNativeAuthentication())
+        }
+        return NativeAuthenticationController(provider: provider)
     }
 }

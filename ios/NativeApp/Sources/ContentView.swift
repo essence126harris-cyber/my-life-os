@@ -16,7 +16,10 @@ struct ContentView: View {
     @State private var selection: NativeWorkspaceSection? = .overview
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @State private var workspace = NativeWorkspaceStore()
-    @StateObject private var authentication = NativeAuthenticationFactory.makeDevelopmentController()
+    @StateObject private var authentication = NativeAuthenticationFactory.makeDevelopmentController(
+        projectURL: NativeRuntimeConfiguration.supabaseURL,
+        publishableKey: NativeRuntimeConfiguration.supabasePublishableKey
+    )
     @StateObject private var syncCoordinator = NativeWorkspaceSyncCoordinator()
     @State private var activeSubject: String?
 
