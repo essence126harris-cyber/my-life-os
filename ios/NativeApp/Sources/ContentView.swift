@@ -2543,3 +2543,40 @@ private struct FitnessRaceEditor: View {
         }.preferredColorScheme(.dark)
     }
 }
+
+
+private struct NativeTripEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var destination = ""
+    @State private var start = Date.now
+    @State private var end = Calendar.current.date(byAdding: .day, value: 3, to: .now) ?? .now
+    @State private var notes = ""
+    let onSave: (NativeTrip) -> Void
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Destination", text: $destination)
+                DatePicker("Departure", selection: $start, displayedComponents: .date)
+                DatePicker("Return", selection: $end, in: start..., displayedComponents: .date)
+                TextField("Itinerary notes", text: $notes, axis: .vertical).lineLimit(3...6)
+            }
+            .navigationTitle("Plan a trip")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        let cleanDestination = destination.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let cleanNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+                        onSave(NativeTrip(destination: cleanDestination, startDate: start, endDate: end, notes: cleanNotes))
+                        dismiss()
+                    }
+                    .disabled(destination.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || end < start)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
