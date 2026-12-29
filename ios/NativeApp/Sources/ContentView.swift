@@ -1281,17 +1281,56 @@ private struct NativePersonalView: View {
     }
 }
 
+private struct NativeTripPlace: Identifiable, Codable {
+    var id = UUID()
+    var name: String
+    var address: String
+    var category: String
+    var notes: String
+    var isVisited = false
+
+    var mapsURL: URL? {
+        var components = URLComponents(string: "https://maps.apple.com/")
+        let search = [name, address].filter { !$0.isEmpty }.joined(separator: ", ")
+        components?.queryItems = [URLQueryItem(name: "q", value: search)]
+        return components?.url
+    }
+}
+
 private struct NativeTrip: Identifiable, Codable {
     var id = UUID()
     var destination: String
     var startDate: Date
     var endDate: Date
     var notes: String
+    var places: [NativeTripPlace] = []
+
+    private enum CodingKeys: String, CodingKey {
+        case id, destination, startDate, endDate, notes, places
+    }
+    init(id: UUID = UUID(), destination: String, startDate: Date, endDate: Date, notes: String, places: [NativeTripPlace] = []) {
+        self.id = id
+        self.destination = destination
+        self.startDate = startDate
+        self.endDate = endDate
+        self.notes = notes
+        self.places = places
+    }
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        destination = try values.decode(String.self, forKey: .destination)
+        startDate = try values.decode(Date.self, forKey: .startDate)
+        endDate = try values.decode(Date.self, forKey: .endDate)
+        notes = try values.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        places = try values.decodeIfPresent([NativeTripPlace].self, forKey: .places) ?? []
+    }
 }
 
 private struct NativeTravelView: View {
     @State private var trips: [NativeTrip] = Self.load()
     @State private var showingEditor = false
+    @State private var placeTripID: UUID?
     private static let key = "native.travel.trips.v1"
     private static func load() -> [NativeTrip] {
         guard let data = UserDefaults.standard.data(forKey: key),
@@ -1306,7 +1345,7 @@ private struct NativeTravelView: View {
             VStack(alignment: .leading, spacing: 20) {
                 Text("MY LIFE OS  /  TRAVEL").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
                 Text("Somewhere worth looking forward to.").font(.system(size: 34, design: .serif)).foregroundStyle(LifePalette.cream)
-                Text("Save destinations, travel dates and the details you do not want to forget.").font(.subheadline).foregroundStyle(LifePalette.muted)
+                Text("Plan the trip, collect the places, and open every stop in Apple Maps.").font(.subheadline).foregroundStyle(LifePalette.muted)
                 HStack {
                     Text("YOUR TRIPS").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
                     Spacer()
@@ -1318,44 +1357,131 @@ private struct NativeTravelView: View {
                         .frame(maxWidth: .infinity, alignment: .leading).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
                 }
                 ForEach(trips.sorted { $0.startDate < $1.startDate }) { trip in
-                    VStack(alignment: .leading, spacing: 9) {
-                        Text(trip.destination).font(.system(size: 24, design: .serif)).foregroundStyle(LifePalette.cream)
-                        Text("\(trip.startDate.formatted(date: .abbreviated, time: .omitted)) – \(trip.endDate.formatted(date: .abbreviated, time: .omitted))")
-                            .font(.caption.weight(.semibold)).foregroundStyle(LifePalette.bronze)
-                        if trip.startDate > .now {
-                            Text("\(max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now), to: Calendar.current.startOfDay(for: trip.startDate)).day ?? 0)) days until departure")
-                                .font(.caption).foregroundStyle(LifePalette.muted)
-                        }
-                        if !trip.notes.isEmpty { Text(trip.notes).font(.subheadline).foregroundStyle(LifePalette.muted) }
-                        HStack { Spacer(); Button(role: .destructive) { trips.removeAll { $0.id == trip.id }; save() } label: { Label("Delete trip", systemImage: "trash").font(.caption) } }
-                    }.padding(17).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 15))
+                    tripCard(trip)
                 }
             }.padding(24).frame(maxWidth: 1000, alignment: .leading)
         }.background(LifePalette.ink).navigationTitle("Travel")
          .sheet(isPresented: $showingEditor) { NativeTripEditor { trip in trips.append(trip); save() } }
+         .sheet(item: Binding(
+            get: { placeTripID.map(PlaceTripSelection.init(id:)) },
+            set: { placeTripID = $0?.id }
+         )) { selection in
+            NativeTripPlaceEditor { place in
+                guard let index = trips.firstIndex(where: { $0.id == selection.id }) else { return }
+                trips[index].places.append(place)
+                save()
+            }
+         }
          .accessibilityIdentifier("travel.trips")
+    }
+
+    private func tripCard(_ trip: NativeTrip) -> some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(trip.destination).font(.system(size: 24, design: .serif)).foregroundStyle(LifePalette.cream)
+                    Text("\(trip.startDate.formatted(date: .abbreviated, time: .omitted)) – \(trip.endDate.formatted(date: .abbreviated, time: .omitted))")
+                        .font(.caption.weight(.semibold)).foregroundStyle(LifePalette.bronze)
+                    if trip.startDate > .now {
+                        Text("\(max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now), to: Calendar.current.startOfDay(for: trip.startDate)).day ?? 0)) days until departure")
+                            .font(.caption).foregroundStyle(LifePalette.muted)
+                    }
+                }
+                Spacer()
+                Menu {
+                    Button { placeTripID = trip.id } label: { Label("Add a place", systemImage: "mappin.and.ellipse") }
+                    Button(role: .destructive) { trips.removeAll { $0.id == trip.id }; save() } label: { Label("Delete trip", systemImage: "trash") }
+                } label: { Image(systemName: "ellipsis.circle").font(.title2).foregroundStyle(LifePalette.bronze) }
+            }
+            if !trip.notes.isEmpty { Text(trip.notes).font(.subheadline).foregroundStyle(LifePalette.muted) }
+            HStack {
+                Text("PLACES TO EXPLORE").font(.caption2.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+                Spacer()
+                Text("\(trip.places.count) saved").font(.caption).foregroundStyle(LifePalette.muted)
+            }
+            if trip.places.isEmpty {
+                Text("Add restaurants, sights, shops, and places you want to visit.")
+                    .font(.caption).foregroundStyle(LifePalette.muted)
+            }
+            ForEach(trip.places) { place in
+                HStack(alignment: .top, spacing: 11) {
+                    Image(systemName: place.category == "Eat" ? "fork.knife" : place.category == "See" ? "camera" : place.category == "Shop" ? "bag" : "mappin.and.ellipse")
+                        .foregroundStyle(LifePalette.bronze).frame(width: 22).padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(place.name).font(.subheadline.weight(.semibold)).foregroundStyle(LifePalette.cream)
+                        Text([place.category, place.address].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(LifePalette.muted)
+                        if !place.notes.isEmpty { Text(place.notes).font(.caption).foregroundStyle(LifePalette.muted) }
+                        HStack(spacing: 14) {
+                            if let url = place.mapsURL {
+                                Link(destination: url) { Label("Open in Apple Maps", systemImage: "map").font(.caption.weight(.semibold)) }
+                                    .tint(LifePalette.bronze)
+                            }
+                            Button {
+                                guard let tripIndex = trips.firstIndex(where: { $0.id == trip.id }),
+                                      let placeIndex = trips[tripIndex].places.firstIndex(where: { $0.id == place.id }) else { return }
+                                trips[tripIndex].places[placeIndex].isVisited.toggle()
+                                save()
+                            } label: {
+                                Label(place.isVisited ? "Visited" : "Mark visited", systemImage: place.isVisited ? "checkmark.circle.fill" : "circle")
+                                    .font(.caption)
+                            }.tint(LifePalette.rose)
+                            Button(role: .destructive) {
+                                guard let tripIndex = trips.firstIndex(where: { $0.id == trip.id }) else { return }
+                                trips[tripIndex].places.removeAll { $0.id == place.id }
+                                save()
+                            } label: { Image(systemName: "trash").font(.caption) }
+                        }.padding(.top, 3)
+                    }
+                    Spacer(minLength: 0)
+                }.padding(12).background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 12))
+            }
+            Button { placeTripID = trip.id } label: {
+                Label("Add a place to this trip", systemImage: "plus.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+            }.tint(LifePalette.bronze)
+        }.padding(17).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 15))
     }
 }
 
-private struct NativeTripEditor: View {
+private struct PlaceTripSelection: Identifiable {
+    let id: UUID
+}
+
+private struct NativeTripPlaceEditor: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var destination = ""
-    @State private var start = Date.now
-    @State private var end = Calendar.current.date(byAdding: .day, value: 3, to: .now) ?? .now
+    @State private var name = ""
+    @State private var address = ""
+    @State private var category = "Eat"
     @State private var notes = ""
-    let onSave: (NativeTrip) -> Void
+    let onSave: (NativeTripPlace) -> Void
+    private let categories = ["Eat", "See", "Shop", "Stay", "Other"]
     var body: some View {
         NavigationStack {
             Form {
-                TextField("Destination", text: $destination)
-                DatePicker("Departure", selection: $start, displayedComponents: .date)
-                DatePicker("Return", selection: $end, in: start..., displayedComponents: .date)
-                TextField("Itinerary notes", text: $notes, axis: .vertical).lineLimit(3...6)
-            }.navigationTitle("Plan a trip").toolbar {
+                Section("Place") {
+                    TextField("Restaurant, attraction, or place name", text: $name)
+                    TextField("Street address or city (optional)", text: $address)
+                    Picker("Category", selection: $category) {
+                        ForEach(categories, id: \.self) { Text($0) }
+                    }
+                }
+                Section("Your notes") {
+                    TextField("What do you want to remember?", text: $notes, axis: .vertical).lineLimit(3...6)
+                }
+                Section {
+                    Label("A Maps link will be created automatically from the place name and address.", systemImage: "apple.mappin.and.ellipse")
+                        .font(.caption).foregroundStyle(LifePalette.muted)
+                }
+            }.navigationTitle("Add a place").toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { onSave(NativeTrip(destination: destination.trimmingCharacters(in: .whitespacesAndNewlines), startDate: start, endDate: end, notes: notes)); dismiss() }
-                        .disabled(destination.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || end < start)
+                    Button("Save") {
+                        onSave(NativeTripPlace(name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                               address: address.trimmingCharacters(in: .whitespacesAndNewlines),
+                                               category: category, notes: notes))
+                        dismiss()
+                    }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }.preferredColorScheme(.dark)
