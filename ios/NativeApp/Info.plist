@@ -12,7 +12,7 @@
 <key>SUPABASE_URL</key><string>$(SUPABASE_URL)</string>
 <key>SUPABASE_PUBLISHABLE_KEY</key><string>$(SUPABASE_PUBLISHABLE_KEY)</string>
 <key>GIDClientID</key><string>245566209480-bn1v6jv0d6gl556nlhouh433naueoceh.apps.googleusercontent.com</string>
-<key>CFBundleURLTypes</key><array><dict><key>CFBundleTypeRole</key><string>Editor</string><key>CFBundleURLSchemes</key><array><string>com.googleusercontent.apps.245566209480-bn1v6jv0d6gl556nlhouh433naueoceh</string></array></dict></array>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleTypeRole</key><string>Editor</string><key>CFBundleURLSchemes</key><array><string>com.googleusercontent.apps.245566209480-bn1v6jv0d6gl556nlhouh433naueoceh</string><string>mylifeos</string></array></dict></array>
 <key>NSCalendarsFullAccessUsageDescription</key><string>My Life OS uses your permission to show and add events to your Apple Calendar.</string>
 <key>NSCalendarsUsageDescription</key><string>My Life OS uses your permission to show and add events to your Apple Calendar.</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>My Life OS uses your location only to retrieve the local weather forecast shown on Today.</string>
