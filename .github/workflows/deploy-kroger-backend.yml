@@ -12,7 +12,7 @@ concurrency:
 
 jobs:
   validate:
-    name: Validate Kroger Edge Function
+    name: Validate Kroger Edge Functions and migration
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -23,13 +23,15 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Type-check OAuth function
-        run: deno check supabase/functions/kroger-oauth/index.ts
+      - name: Type-check Kroger Edge Functions
+        run: |
+          deno check supabase/functions/kroger-catalog/index.ts
+          deno check supabase/functions/kroger-oauth/index.ts
 
       - name: Run Kroger contract tests
         run: deno test supabase/functions/kroger-oauth/index_test.ts
 
-      - name: Verify production migration is the isolated Kroger migration
+      - name: Verify isolated Kroger migration
         run: |
           test -f supabase/migrations/20261229000100_kroger_oauth.sql
           ! grep -q "create_workspaces" supabase/migrations/20261229000100_kroger_oauth.sql
@@ -37,7 +39,7 @@ jobs:
           grep -q "public.kroger_oauth_states" supabase/migrations/20261229000100_kroger_oauth.sql
 
   deploy:
-    name: Apply Kroger schema and deploy function
+    name: Apply Kroger schema and deploy both functions
     needs: validate
     runs-on: ubuntu-latest
     environment: production
@@ -52,7 +54,7 @@ jobs:
       - name: Require Supabase deployment credential
         run: |
           if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
-            echo "::error::Add SUPABASE_ACCESS_TOKEN to GitHub repository Actions secrets."
+            echo "::error::Add SUPABASE_ACCESS_TOKEN to GitHub Actions secrets."
             exit 1
           fi
 
@@ -61,18 +63,38 @@ jobs:
         with:
           version: 3.8.0
 
-      - name: Apply only the Kroger OAuth SQL file
+      - name: Verify required Kroger secrets are configured (names only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          secrets="$(supabase secrets list --project-ref "$SUPABASE_PROJECT_REF")"
+          for name in KROGER_CLIENT_ID KROGER_CLIENT_SECRET KROGER_TOKEN_ENCRYPTION_KEY; do
+            if ! grep -Eq "(^|[[:space:]|])${name}([[:space:]|]|$)" <<< "$secrets"; then
+              echo "::error::Required Supabase secret $name is missing. Configure it in Supabase Project Settings > Edge Functions > Secrets."
+              exit 1
+            fi
+          done
+          echo "All required Kroger secret names are present. Secret values were not read or printed."
+
+      - name: Apply isolated Kroger OAuth migration
         run: |
           supabase db query \
             --file supabase/migrations/20261229000100_kroger_oauth.sql \
             --remote="$SUPABASE_PROJECT_REF" \
             --yes
 
-      - name: Record only the Kroger migration as applied
+      - name: Record Kroger migration as applied
         run: |
           supabase migration repair 20261229000100 \
             --status applied \
             --remote="$SUPABASE_PROJECT_REF" \
+            --yes
+
+      - name: Deploy Kroger catalog Edge Function
+        run: |
+          supabase functions deploy kroger-catalog \
+            --project-ref "$SUPABASE_PROJECT_REF" \
+            --no-verify-jwt \
             --yes
 
       - name: Deploy Kroger OAuth Edge Function
@@ -82,5 +104,23 @@ jobs:
             --no-verify-jwt \
             --yes
 
-      - name: Verify migration history
+      - name: Verify remote migration history
         run: supabase migration list --remote="$SUPABASE_PROJECT_REF"
+
+      - name: Smoke-test both deployed Edge Functions
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://${SUPABASE_PROJECT_REF}.supabase.co/functions/v1"
+          for function in kroger-catalog kroger-oauth; do
+            status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+              --request OPTIONS "$base/$function" \
+              --header 'Origin: https://localhost' \
+              --header 'Access-Control-Request-Method: POST' \
+              --header 'Access-Control-Request-Headers: authorization,content-type')"
+            if [ "$status" != "200" ]; then
+              echo "::error::$function OPTIONS health check returned HTTP $status (expected 200)."
+              exit 1
+            fi
+            echo "$function OPTIONS health check passed."
+          done
