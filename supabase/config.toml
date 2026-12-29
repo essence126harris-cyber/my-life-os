@@ -1,2 +1,5 @@
 [functions.kroger-catalog]
 verify_jwt = false
+
+[functions.kroger-oauth]
+verify_jwt = false
