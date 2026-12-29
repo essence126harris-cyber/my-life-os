@@ -50,7 +50,14 @@ TEST_DESTINATION="platform=iOS Simulator,id=$DEVICE_UDID"
 echo "XCTest destination: $TEST_DESTINATION"
 
 echo "== Run native iPad Simulator XCTest suite =="
-xcodebuild -project "$PROJECT" -scheme "$SCHEME" -destination "$TEST_DESTINATION" -configuration Debug -derivedDataPath "$DERIVED_DATA" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
+mkdir -p "$ROOT/artifacts"
+RESULT_BUNDLE="$ROOT/artifacts/MyLifeOSNativeAppTests-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}.xcresult"
+rm -rf "$RESULT_BUNDLE"
+# Boot the clean iPad simulator explicitly before XCTest asks CoreSimulator to install
+# and launch the hosted test runner. Keep the result bundle for failure diagnosis.
+xcrun simctl boot "$DEVICE_UDID"
+xcrun simctl bootstatus "$DEVICE_UDID" -b
+xcodebuild -project "$PROJECT" -scheme "$SCHEME" -destination "$TEST_DESTINATION" -configuration Debug -derivedDataPath "$DERIVED_DATA" -resultBundlePath "$RESULT_BUNDLE" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
 
 echo "== Build native SwiftUI app for iPad Simulator =="
 xcodebuild -project "$PROJECT" -scheme "$SCHEME" -destination "$DESTINATION" -configuration Debug -derivedDataPath "$DERIVED_DATA" CODE_SIGNING_ALLOWED=NO build

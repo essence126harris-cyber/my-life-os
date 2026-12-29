@@ -283,8 +283,8 @@ private struct TodayView: View {
         DashboardCard(title: "THIS MONTH", subtitle: Date.now.formatted(.dateTime.month(.wide).year()), symbol: "calendar") {
             let days = calendarDays
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 7) {
-                ForEach(Array(["S","M","T","W","T","F","S"].enumerated()), id: \.offset) { _, day in
-                    Text(day).font(.caption2.weight(.semibold)).foregroundStyle(LifePalette.muted)
+                ForEach(["weekday-S","weekday-M","weekday-T1","weekday-W","weekday-T2","weekday-F","weekday-S2"], id: \.self) { day in
+                    Text(String(day.suffix(1))).font(.caption2.weight(.semibold)).foregroundStyle(LifePalette.muted)
                 }
                 ForEach(Array(days.enumerated()), id: \.offset) { _, day in
                     Text(day.map(String.init) ?? "")

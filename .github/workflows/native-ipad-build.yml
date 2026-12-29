@@ -40,6 +40,15 @@ jobs:
           chmod +x scripts/build-native-ipad.sh
           ./scripts/build-native-ipad.sh
 
+      - name: Upload XCTest diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-life-os-native-ipad-xctest-diagnostics
+          path: artifacts/*.xcresult
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Upload simulator app
         uses: actions/upload-artifact@v4
         with:
