@@ -128,24 +128,6 @@ public final class NativeAuthenticationController: ObservableObject {
         }
     }
 
-    public func signIn(provider selectedProvider: NativeAuthProvider, idToken: String, nonce: String?) async {
-        guard !isBusy else { return }
-        isBusy = true
-        state = .awaitingProvider(selectedProvider)
-        defer { isBusy = false }
-        do {
-            let account = try await provider.signIn(provider: selectedProvider, idToken: idToken, nonce: nonce)
-            guard !account.userID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  UUID(uuidString: account.userID) != nil else {
-                state = .unavailable(reason: "The identity provider returned an invalid account identifier.")
-                return
-            }
-            state = .signedIn(account)
-        } catch {
-            state = .unavailable(reason: "Sign-in could not be completed. Please try again.")
-        }
-    }
-
     public func signOut() async {
         guard !isBusy else { return }
         isBusy = true

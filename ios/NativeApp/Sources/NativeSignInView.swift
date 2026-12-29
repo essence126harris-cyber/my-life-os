@@ -1,6 +1,7 @@
 import AuthenticationServices
 import CryptoKit
 import GoogleSignIn
+import Security
 import SwiftUI
 import UIKit
 
@@ -68,15 +69,6 @@ struct NativeSignInView: View {
             }
             .padding(28)
         }
-        .task {
-            if let url = NativeRuntimeConfiguration.supabaseURL {
-                GIDSignIn.sharedInstance.configuration = GIDConfiguration(
-                    clientID: NativeSignInConfiguration.googleClientID,
-                    serverClientID: nil
-                )
-                _ = url
-            }
-        }
     }
 
     private func handleAppleCompletion(_ result: Result<ASAuthorization, Error>) {
@@ -104,6 +96,9 @@ struct NativeSignInView: View {
             message = "Google sign-in is not available in this window."
             return
         }
+        GIDSignIn.sharedInstance.configuration = GIDConfiguration(
+            clientID: NativeSignInConfiguration.googleClientID
+        )
         Task {
             do {
                 let result = try await GIDSignIn.sharedInstance.signIn(withPresenting: root)

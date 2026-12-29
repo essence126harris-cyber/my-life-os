@@ -82,20 +82,12 @@ public final class SupabaseNativeAuthentication: NativeAuthentication, @unchecke
 }
 
 
-/// Native iPad accounts use a separate Supabase identity. The existing
-/// AppDeploy/React identity and production backend remain unchanged.
+/// AppDeploy has not published a supported native end-user session handoff.
+/// Keep the app fail-closed instead of accidentally signing into a separate
+/// Supabase identity that cannot access the legacy AppDeploy workspace.
 public enum NativeAuthenticationFactory {
     @MainActor
     public static func makeDevelopmentController() -> NativeAuthenticationController {
-        let provider: any NativeAuthentication
-        if let url = NativeRuntimeConfiguration.supabaseURL,
-           let key = NativeRuntimeConfiguration.supabasePublishableKey {
-            provider = SupabaseNativeAuthentication(
-                client: SupabaseClient(supabaseURL: url, supabaseKey: key)
-            )
-        } else {
-            provider = UnconfiguredNativeAuthentication()
-        }
-        return NativeAuthenticationController(provider: provider)
+        NativeAuthenticationController(provider: UnconfiguredNativeAuthentication())
     }
 }
