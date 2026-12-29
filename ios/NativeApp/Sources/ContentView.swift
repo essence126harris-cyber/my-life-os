@@ -1,5 +1,6 @@
 import MyLifeOSNative
 import SwiftUI
+import CoreLocation
 import UniformTypeIdentifiers
 
 private enum LifePalette {
@@ -138,6 +139,7 @@ private struct TodayView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
+                TodayWeatherCard()
                 HStack(spacing: 12) {
                     MetricTile(title: "OPEN TASKS", value: "\(outstandingTasks.count)", symbol: "checklist", accent: LifePalette.bronze).accessibilityIdentifier("dashboard.metric.openTasks")
                     MetricTile(title: "NOTES SAVED", value: "\(workspace.notes.count)", symbol: "note.text", accent: LifePalette.rose).accessibilityIdentifier("dashboard.metric.notesSaved")
@@ -1087,50 +1089,499 @@ private struct NativeSavingsEditor: View {
 
 private struct NativeFeaturePlaceholderView: View {
     let section: NativeWorkspaceSection
-    private var subtitle: String {
-        switch section {
-        case .habits: "Goals, routines and the progress you are building."
-        case .money: "Savings goals, bills and financial check-ins."
-        case .fitness: "Running log, race plans and wellness."
-        case .trading: "Trading journal, setups and saved lessons."
-        case .personal: "Your notes, vision board and personal projects."
-        case .recipes: "Your recipe collection, saved meals and weekly meal plan."
-        case .groceries: "Pantry, shopping list and meal ingredients."
-        case .travel: "Trips, saved places, maps and travel plans."
-        case .mystical: "Your daily tarot, zodiac and horoscope journal."
-        default: "Your workspace."
+    var body: some View {
+        Group {
+            switch section {
+            case .trading: NativeTradingJournalView()
+            case .personal: NativePersonalView()
+            case .travel: NativeTravelView()
+            case .mystical: NativeMysticalView()
+            default: EmptyStateView(title: section.title, symbol: section.symbol, message: "This area is not available yet.")
+            }
         }
     }
-    private var preservationNote: String {
-        switch section {
-        case .recipes: "Saved recipe IDs and weekly meal references will be displayed after the original workspace import is connected."
-        case .travel: "Trip and saved-place records will be loaded without changing their IDs or map links."
-        case .mystical: "Your zodiac preference and tarot journal will be preserved."
-        default: "This section is being connected to the original workspace data. No existing records are being replaced."
-        }
+}
+
+private struct NativeTradingRecord: Identifiable, Codable {
+    var id = UUID()
+    var date: Date
+    var instrument: String
+    var setup: String
+    var result: String
+    var notes: String
+}
+
+private struct NativeTradingJournalView: View {
+    @State private var records: [NativeTradingRecord] = Self.load()
+    @State private var showingEditor = false
+    private static let key = "native.trading.journal.v1"
+    private static func load() -> [NativeTradingRecord] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let value = try? JSONDecoder().decode([NativeTradingRecord].self, from: data) else { return [] }
+        return value
+    }
+    private func save() {
+        if let data = try? JSONEncoder().encode(records) { UserDefaults.standard.set(data, forKey: Self.key) }
     }
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("MY LIFE OS  /  \(section.title.uppercased())")
-                    .font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
-                Text(section.title)
-                    .font(.system(size: 38, weight: .regular, design: .serif)).foregroundStyle(LifePalette.cream)
-                Text(subtitle).font(.title3).foregroundStyle(LifePalette.muted)
-                VStack(alignment: .leading, spacing: 10) {
-                    Label("Native section", systemImage: section.symbol).font(.headline).foregroundStyle(LifePalette.cream)
-                    Text(preservationNote).font(.subheadline).foregroundStyle(LifePalette.muted)
-                    Text("Read-only migration stage · cloud writes disabled")
-                        .font(.caption.weight(.medium)).foregroundStyle(LifePalette.bronze)
+            VStack(alignment: .leading, spacing: 20) {
+                Text("MY LIFE OS  /  TRADING").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
+                Text("Trade with a plan.").font(.system(size: 36, design: .serif)).foregroundStyle(LifePalette.cream)
+                Text("A private journal for setups, execution, outcomes and lessons.").font(.subheadline).foregroundStyle(LifePalette.muted)
+                HStack {
+                    tradingMetric("JOURNAL ENTRIES", "\(records.count)")
+                    tradingMetric("WINNING", "\(records.filter { $0.result == "Win" }.count)")
+                    tradingMetric("LOSING", "\(records.filter { $0.result == "Loss" }.count)")
                 }
-                .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-                .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+                HStack {
+                    Text("TRADE JOURNAL").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+                    Spacer()
+                    Button { showingEditor = true } label: { Label("Add trade", systemImage: "plus") }
+                }
+                if records.isEmpty {
+                    Text("Your first trade review starts here. Record the setup and the lesson—not just the result.")
+                        .font(.subheadline).foregroundStyle(LifePalette.muted).padding(20)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                }
+                ForEach(records.sorted { $0.date > $1.date }) { record in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(record.instrument).font(.headline).foregroundStyle(LifePalette.cream)
+                            Text("· \(record.setup)").font(.subheadline).foregroundStyle(LifePalette.muted)
+                            Spacer()
+                            Text(record.result.uppercased()).font(.caption2.weight(.bold))
+                                .foregroundStyle(record.result == "Win" ? LifePalette.bronze : record.result == "Loss" ? LifePalette.rose : LifePalette.muted)
+                        }
+                        Text(record.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(LifePalette.muted)
+                        if !record.notes.isEmpty { Text(record.notes).font(.subheadline).foregroundStyle(LifePalette.cream) }
+                        HStack {
+                            Spacer()
+                            Button(role: .destructive) { records.removeAll { $0.id == record.id }; save() } label: {
+                                Label("Delete", systemImage: "trash").font(.caption)
+                            }
+                        }
+                    }.padding(16).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 15))
+                }
+                Text("Journal entries stay on this iPad. This screen does not place trades or connect to a broker.")
+                    .font(.caption).foregroundStyle(LifePalette.muted)
+            }.padding(24).frame(maxWidth: 1000, alignment: .leading)
+        }.background(LifePalette.ink).navigationTitle("Trading")
+         .sheet(isPresented: $showingEditor) {
+            NativeTradingEditor { record in records.append(record); save() }
+         }
+         .accessibilityIdentifier("trading.journal")
+    }
+    private func tradingMetric(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(value).font(.system(size: 25, design: .serif)).foregroundStyle(LifePalette.cream)
+            Text(title).font(.caption2.weight(.semibold)).tracking(0.7).foregroundStyle(LifePalette.muted)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
+            .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+private struct NativeTradingEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var date = Date.now
+    @State private var instrument = "MNQ"
+    @State private var setup = "Supply & Demand"
+    @State private var result = "Win"
+    @State private var notes = ""
+    let onSave: (NativeTradingRecord) -> Void
+    var body: some View {
+        NavigationStack {
+            Form {
+                DatePicker("Trade date", selection: $date, displayedComponents: .date)
+                Picker("Instrument", selection: $instrument) {
+                    ForEach(["MNQ", "MES", "MGC", "MYM", "Other"], id: \.self) { Text($0) }
+                }
+                Picker("Setup", selection: $setup) {
+                    ForEach(["Supply & Demand", "ICC", "Breakout", "Reversal", "Other"], id: \.self) { Text($0) }
+                }
+                Picker("Outcome", selection: $result) {
+                    ForEach(["Win", "Loss", "Break-even"], id: \.self) { Text($0) }
+                }
+                TextField("Execution notes and lesson", text: $notes, axis: .vertical).lineLimit(4...8)
+            }.navigationTitle("New journal entry").toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        onSave(NativeTradingRecord(date: date, instrument: instrument, setup: setup, result: result, notes: notes))
+                        dismiss()
+                    }
+                }
             }
-            .padding(26).frame(maxWidth: 1000, alignment: .leading)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
+        }.preferredColorScheme(.dark)
+    }
+}
+
+private struct NativePersonalGoal: Identifiable, Codable {
+    var id = UUID()
+    var title: String
+    var detail: String
+    var isComplete = false
+}
+
+private struct NativePersonalView: View {
+    @State private var goals: [NativePersonalGoal] = Self.load()
+    @State private var title = ""
+    @State private var detail = ""
+    private static let key = "native.personal.goals.v1"
+    private static func load() -> [NativePersonalGoal] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let value = try? JSONDecoder().decode([NativePersonalGoal].self, from: data) else { return [] }
+        return value
+    }
+    private func save() {
+        if let data = try? JSONEncoder().encode(goals) { UserDefaults.standard.set(data, forKey: Self.key) }
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("MY LIFE OS  /  PERSONAL").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
+                Text("A life that feels like yours.").font(.system(size: 35, design: .serif)).foregroundStyle(LifePalette.cream)
+                Text("Keep meaningful goals and the next small steps in one quiet place.").font(.subheadline).foregroundStyle(LifePalette.muted)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("ADD A PERSONAL GOAL").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+                    TextField("What are you working toward?", text: $title)
+                    TextField("Why it matters or your next step", text: $detail, axis: .vertical).lineLimit(2...4)
+                    Button {
+                        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !clean.isEmpty else { return }
+                        goals.insert(NativePersonalGoal(title: clean, detail: detail), at: 0)
+                        title = ""; detail = ""; save()
+                    } label: { Label("Save goal", systemImage: "plus.circle.fill") }
+                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                Text("YOUR PERSONAL GOALS").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+                if goals.isEmpty {
+                    Text("Your goals, intentions and personal projects will live here.")
+                        .font(.subheadline).foregroundStyle(LifePalette.muted).padding(18)
+                        .frame(maxWidth: .infinity, alignment: .leading).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
+                }
+                ForEach(goals) { goal in
+                    HStack(alignment: .top, spacing: 12) {
+                        Button { if let i = goals.firstIndex(where: { $0.id == goal.id }) { goals[i].isComplete.toggle(); save() } } label: {
+                            Image(systemName: goal.isComplete ? "checkmark.circle.fill" : "circle")
+                                .font(.title2).foregroundStyle(LifePalette.bronze)
+                        }.buttonStyle(.plain)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(goal.title).font(.headline).foregroundStyle(LifePalette.cream).strikethrough(goal.isComplete)
+                            if !goal.detail.isEmpty { Text(goal.detail).font(.subheadline).foregroundStyle(LifePalette.muted) }
+                        }
+                        Spacer()
+                        Button(role: .destructive) { goals.removeAll { $0.id == goal.id }; save() } label: { Image(systemName: "trash") }
+                    }.padding(15).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
+                }
+            }.padding(24).frame(maxWidth: 950, alignment: .leading)
+        }.background(LifePalette.ink).navigationTitle("Personal")
+         .accessibilityIdentifier("personal.goals")
+    }
+}
+
+private struct NativeTrip: Identifiable, Codable {
+    var id = UUID()
+    var destination: String
+    var startDate: Date
+    var endDate: Date
+    var notes: String
+}
+
+private struct NativeTravelView: View {
+    @State private var trips: [NativeTrip] = Self.load()
+    @State private var showingEditor = false
+    private static let key = "native.travel.trips.v1"
+    private static func load() -> [NativeTrip] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let value = try? JSONDecoder().decode([NativeTrip].self, from: data) else { return [] }
+        return value
+    }
+    private func save() {
+        if let data = try? JSONEncoder().encode(trips) { UserDefaults.standard.set(data, forKey: Self.key) }
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("MY LIFE OS  /  TRAVEL").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
+                Text("Somewhere worth looking forward to.").font(.system(size: 34, design: .serif)).foregroundStyle(LifePalette.cream)
+                Text("Save destinations, travel dates and the details you do not want to forget.").font(.subheadline).foregroundStyle(LifePalette.muted)
+                HStack {
+                    Text("YOUR TRIPS").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+                    Spacer()
+                    Button { showingEditor = true } label: { Label("Add trip", systemImage: "plus") }
+                }
+                if trips.isEmpty {
+                    Text("Your next adventure starts with a destination and a date.")
+                        .font(.subheadline).foregroundStyle(LifePalette.muted).padding(20)
+                        .frame(maxWidth: .infinity, alignment: .leading).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                }
+                ForEach(trips.sorted { $0.startDate < $1.startDate }) { trip in
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text(trip.destination).font(.system(size: 24, design: .serif)).foregroundStyle(LifePalette.cream)
+                        Text("\(trip.startDate.formatted(date: .abbreviated, time: .omitted)) – \(trip.endDate.formatted(date: .abbreviated, time: .omitted))")
+                            .font(.caption.weight(.semibold)).foregroundStyle(LifePalette.bronze)
+                        if trip.startDate > .now {
+                            Text("\(max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now), to: Calendar.current.startOfDay(for: trip.startDate)).day ?? 0)) days until departure")
+                                .font(.caption).foregroundStyle(LifePalette.muted)
+                        }
+                        if !trip.notes.isEmpty { Text(trip.notes).font(.subheadline).foregroundStyle(LifePalette.muted) }
+                        HStack { Spacer(); Button(role: .destructive) { trips.removeAll { $0.id == trip.id }; save() } label: { Label("Delete trip", systemImage: "trash").font(.caption) } }
+                    }.padding(17).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 15))
+                }
+            }.padding(24).frame(maxWidth: 1000, alignment: .leading)
+        }.background(LifePalette.ink).navigationTitle("Travel")
+         .sheet(isPresented: $showingEditor) { NativeTripEditor { trip in trips.append(trip); save() } }
+         .accessibilityIdentifier("travel.trips")
+    }
+}
+
+private struct NativeTripEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var destination = ""
+    @State private var start = Date.now
+    @State private var end = Calendar.current.date(byAdding: .day, value: 3, to: .now) ?? .now
+    @State private var notes = ""
+    let onSave: (NativeTrip) -> Void
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Destination", text: $destination)
+                DatePicker("Departure", selection: $start, displayedComponents: .date)
+                DatePicker("Return", selection: $end, in: start..., displayedComponents: .date)
+                TextField("Itinerary notes", text: $notes, axis: .vertical).lineLimit(3...6)
+            }.navigationTitle("Plan a trip").toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { onSave(NativeTrip(destination: destination.trimmingCharacters(in: .whitespacesAndNewlines), startDate: start, endDate: end, notes: notes)); dismiss() }
+                        .disabled(destination.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || end < start)
+                }
+            }
+        }.preferredColorScheme(.dark)
+    }
+}
+
+private struct NativeMysticalView: View {
+    @State private var journal = UserDefaults.standard.string(forKey: "native.mystical.journal.v1") ?? ""
+    @State private var selectedCard = UserDefaults.standard.string(forKey: "native.mystical.card.v1") ?? ""
+    private let cards = [
+        ("The Star", "Renewal, hope and trust in the path ahead."),
+        ("The Empress", "Nurture what you are growing. Give creativity room."),
+        ("Strength", "Gentle confidence can be more powerful than force."),
+        ("The Hermit", "Step back from the noise and listen inward."),
+        ("The Sun", "Make space for clarity, joy and honest expression."),
+        ("The Chariot", "Choose your direction and move with intention."),
+        ("Temperance", "Find a sustainable rhythm through balance.")
+    ]
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("MY LIFE OS  /  TAROT & HOROSCOPE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
+                Text("A moment for reflection.").font(.system(size: 36, design: .serif)).foregroundStyle(LifePalette.cream)
+                VStack(alignment: .leading, spacing: 9) {
+                    Text("VIRGO  ·  DAILY INTENTION").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+                    Text("Let thoughtful planning support you, not restrict you. Choose one meaningful priority, then leave room for the unexpected.")
+                        .font(.system(.title3, design: .serif)).foregroundStyle(LifePalette.cream)
+                    Text("A reflective prompt, not a predictive forecast.").font(.caption).foregroundStyle(LifePalette.muted)
+                }.padding(20).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("ONE-CARD REFLECTION").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+                    if let card = cards.first(where: { $0.0 == selectedCard }) {
+                        Text(card.0).font(.system(size: 30, design: .serif)).foregroundStyle(LifePalette.cream)
+                        Text(card.1).font(.subheadline).foregroundStyle(LifePalette.muted)
+                    } else {
+                        Text("Draw a card when you are ready to reflect.")
+                            .font(.subheadline).foregroundStyle(LifePalette.muted)
+                    }
+                    Button {
+                        selectedCard = cards.randomElement()?.0 ?? "The Star"
+                        UserDefaults.standard.set(selectedCard, forKey: "native.mystical.card.v1")
+                    } label: { Label("Draw a card", systemImage: "sparkles") }
+                        .buttonStyle(.borderedProminent).tint(LifePalette.bronze).foregroundStyle(LifePalette.ink)
+                }.padding(20).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("REFLECTION JOURNAL").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+                    TextEditor(text: $journal).frame(minHeight: 150).scrollContentBackground(.hidden)
+                        .padding(8).background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 12))
+                    Button("Save reflection") { UserDefaults.standard.set(journal, forKey: "native.mystical.journal.v1") }
+                }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+            }.padding(24).frame(maxWidth: 950, alignment: .leading)
+        }.background(LifePalette.ink).navigationTitle("Tarot & Horoscope")
+         .accessibilityIdentifier("mystical.reflection")
+    }
+}
+
+private struct TodayWeatherResponse: Decodable {
+    struct Current: Decodable { let temperature_2m: Double; let apparent_temperature: Double; let relative_humidity_2m: Int; let weather_code: Int; let wind_speed_10m: Double }
+    struct Daily: Decodable { let time: [String]; let weather_code: [Int]; let temperature_2m_max: [Double]; let temperature_2m_min: [Double] }
+    let current: Current
+    let daily: Daily
+}
+
+@MainActor
+private final class TodayWeatherModel: NSObject, ObservableObject, CLLocationManagerDelegate {
+    @Published var place = "Your location"
+    @Published var current: TodayWeatherResponse.Current?
+    @Published var daily: [(date: String, code: Int, high: Double, low: Double)] = []
+    @Published var status = "Allow location access to see your local forecast."
+    @Published var isLoading = false
+    private let manager = CLLocationManager()
+    override init() { super.init(); manager.delegate = self }
+    func requestLocation() {
+        switch manager.authorizationStatus {
+        case .notDetermined: manager.requestWhenInUseAuthorization()
+        case .authorizedAlways, .authorizedWhenInUse: manager.requestLocation()
+        case .denied, .restricted: status = "Location is off. Enable it in iPad Settings to see local weather."
+        @unknown default: status = "Location permission is unavailable."
         }
-        .background(LifePalette.ink).navigationTitle(section.title)
-        .accessibilityIdentifier("workspace.section.\(section.rawValue)")
+    }
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse {
+            manager.requestLocation()
+        } else if manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted {
+            status = "Location is off. Enable it in iPad Settings to see local weather."
+        }
+    }
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        status = "Could not determine your location. Check location permission and try again."
+    }
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last else { return }
+        Task { await load(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude) }
+    }
+    func load(latitude: Double, longitude: Double) async {
+        isLoading = true
+        defer { isLoading = false }
+        var components = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
+        components.queryItems = [
+            URLQueryItem(name: "latitude", value: String(latitude)),
+            URLQueryItem(name: "longitude", value: String(longitude)),
+            URLQueryItem(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m"),
+            URLQueryItem(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min"),
+            URLQueryItem(name: "temperature_unit", value: "fahrenheit"),
+            URLQueryItem(name: "wind_speed_unit", value: "mph"),
+            URLQueryItem(name: "timezone", value: "auto"),
+            URLQueryItem(name: "forecast_days", value: "7")
+        ]
+        do {
+            let (data, _) = try await URLSession.shared.data(from: components.url!)
+            let result = try JSONDecoder().decode(TodayWeatherResponse.self, from: data)
+            current = result.current
+            daily = result.daily.time.indices.map { i in
+                (result.daily.time[i], result.daily.weather_code[i], result.daily.temperature_2m_max[i], result.daily.temperature_2m_min[i])
+            }
+            status = "Updated just now · Open-Meteo"
+            let location = CLLocation(latitude: latitude, longitude: longitude)
+            if let placemark = try? await CLGeocoder().reverseGeocodeLocation(location).first,
+               let city = placemark.locality ?? placemark.subAdministrativeArea {
+                place = city
+            }
+        } catch {
+            status = current == nil ? "Weather is unavailable right now. Try refreshing when you are online." : "Showing the last forecast available."
+        }
+    }
+    func refresh() { requestLocation() }
+    func symbol(for code: Int) -> String {
+        switch code {
+        case 0: "sun.max.fill"
+        case 1, 2: "cloud.sun.fill"
+        case 3: "cloud.fill"
+        case 45, 48: "cloud.fog.fill"
+        case 51...67: "cloud.drizzle.fill"
+        case 71...77: "cloud.snow.fill"
+        case 80...82: "cloud.heavyrain.fill"
+        case 85, 86: "cloud.snow.fill"
+        case 95...99: "cloud.bolt.rain.fill"
+        default: "cloud.sun.fill"
+        }
+    }
+    func description(for code: Int) -> String {
+        switch code {
+        case 0: "Clear"
+        case 1: "Mostly clear"
+        case 2: "Partly cloudy"
+        case 3: "Overcast"
+        case 45, 48: "Fog"
+        case 51...55: "Drizzle"
+        case 56, 57: "Freezing drizzle"
+        case 61...65: "Rain"
+        case 66, 67: "Freezing rain"
+        case 71...77: "Snow"
+        case 80...82: "Rain showers"
+        case 85, 86: "Snow showers"
+        case 95...99: "Thunderstorms"
+        default: "Weather"
+        }
+    }
+}
+
+private struct TodayWeatherCard: View {
+    @StateObject private var weather = TodayWeatherModel()
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("LOCAL WEATHER").font(.caption2.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+                    Text(weather.place).font(.system(size: 21, design: .serif)).foregroundStyle(LifePalette.cream)
+                }
+                Spacer()
+                Button { weather.refresh() } label: {
+                    Image(systemName: "arrow.clockwise").foregroundStyle(LifePalette.bronze)
+                }.accessibilityLabel("Refresh weather").disabled(weather.isLoading)
+            }
+            if let current = weather.current {
+                HStack(spacing: 18) {
+                    Image(systemName: weather.symbol(for: current.weather_code))
+                        .font(.system(size: 43)).foregroundStyle(LifePalette.bronze).frame(width: 58)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(Int(current.temperature_2m.rounded()))°")
+                            .font(.system(size: 43, weight: .regular, design: .serif)).foregroundStyle(LifePalette.cream)
+                        Text(weather.description(for: current.weather_code)).font(.subheadline).foregroundStyle(LifePalette.muted)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text("Feels \(Int(current.apparent_temperature.rounded()))°")
+                        Text("Humidity \(current.relative_humidity_2m)%")
+                        Text("Wind \(Int(current.wind_speed_10m.rounded())) mph")
+                    }.font(.caption).foregroundStyle(LifePalette.muted)
+                }
+                if !weather.daily.isEmpty {
+                    Divider().overlay(LifePalette.panelRaised)
+                    HStack(spacing: 8) {
+                        ForEach(Array(weather.daily.prefix(7).enumerated()), id: \.offset) { index, day in
+                            VStack(spacing: 6) {
+                                Text(index == 0 ? "Today" : Self.weekday(day.date))
+                                    .font(.caption2.weight(.semibold)).foregroundStyle(LifePalette.muted)
+                                Image(systemName: weather.symbol(for: day.code)).foregroundStyle(LifePalette.bronze)
+                                Text("\(Int(day.high.rounded()))°").font(.caption.weight(.semibold)).foregroundStyle(LifePalette.cream)
+                                Text("\(Int(day.low.rounded()))°").font(.caption2).foregroundStyle(LifePalette.muted)
+                            }.frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+            } else {
+                HStack(spacing: 10) {
+                    if weather.isLoading { ProgressView().tint(LifePalette.bronze) }
+                    Text(weather.status).font(.subheadline).foregroundStyle(LifePalette.muted)
+                    Spacer()
+                    if !weather.isLoading {
+                        Button("Enable location") { weather.requestLocation() }.font(.caption.weight(.semibold))
+                    }
+                }
+            }
+            Text(weather.status).font(.caption2).foregroundStyle(LifePalette.muted)
+        }
+        .padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(LifePalette.bronze.opacity(0.16), lineWidth: 1))
+        .task { weather.requestLocation() }
+        .accessibilityIdentifier("dashboard.weather")
+    }
+    private static func weekday(_ value: String) -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let date = formatter.date(from: value) else { return "—" }
+        return date.formatted(.dateTime.weekday(.narrow))
     }
 }
 
