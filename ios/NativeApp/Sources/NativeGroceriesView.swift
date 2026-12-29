@@ -44,6 +44,7 @@ struct NativeGroceriesView: View {
     @State private var addName = ""
     @State private var showAdd = false
     @State private var showReview = false
+    @State private var showNativeSignIn = false
     @State private var krogerConnected = false
     @State private var cartModality = "PICKUP"
     @State private var showCartConfirmation = false
@@ -68,7 +69,7 @@ struct NativeGroceriesView: View {
                 VStack(alignment:.leading,spacing:12) {
                     HStack { heading("YOUR KROGER STORE","storefront"); Spacer(); if krogerConnected { Label("Connected",systemImage:"checkmark.circle.fill").font(.caption).foregroundStyle(.green) } }
                     HStack {
-                        Button { Task { await connectKroger() } } label: { Label(krogerConnected ? "Reconnect Kroger" : "Connect Kroger",systemImage:"link") }.buttonStyle(.borderedProminent).tint(bronze).disabled(busy)
+                        Button { Task { await beginKrogerConnect() } } label: { Label(krogerConnected ? "Reconnect Kroger" : "Connect Kroger",systemImage:"link") }.buttonStyle(.borderedProminent).tint(bronze).disabled(busy)
                         if krogerConnected { Button("Disconnect") { Task { await disconnectKroger() } }.buttonStyle(.bordered).tint(.red) }
                     }
                     HStack {
@@ -123,6 +124,9 @@ struct NativeGroceriesView: View {
                 if let error { Text(error).font(.footnote).foregroundStyle(.orange) }
             }.padding(24).frame(maxWidth:1000,alignment:.leading).frame(maxWidth:.infinity,alignment:.topLeading)
         }.background(Color(red:0.055,green:0.047,blue:0.05)).navigationTitle("Groceries")
+        .sheet(isPresented:$showNativeSignIn) {
+            NavigationStack { NativeSignInView().environmentObject(authentication) }
+        }
         .sheet(isPresented:$showAdd) {
             NavigationStack {
                 Form { TextField("Grocery item",text:$addName) }.navigationTitle("Add grocery")
@@ -169,6 +173,18 @@ struct NativeGroceriesView: View {
         guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
         return data
     }
+    private func beginKrogerConnect() async {
+        do {
+            guard let token = try await authentication.authenticatedAccessToken(), !token.isEmpty else {
+                showNativeSignIn = true
+                return
+            }
+            await connectKroger()
+        } catch {
+            showNativeSignIn = true
+        }
+    }
+
     private func connectKroger() async {
         await run { let data=try await oauthRequest(action:"start"); let result=try JSONDecoder().decode([String:String].self,from:data); guard let raw=result["authorization_url"],let url=URL(string:raw) else { throw URLError(.badURL) }; openURL(url) }
     }
