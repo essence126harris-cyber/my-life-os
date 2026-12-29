@@ -141,7 +141,7 @@ struct NativeGroceriesView: View {
     }
     private func heading(_ title:String,_ icon:String)->some View { Label(title,systemImage:icon).font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(bronze) }
     private static func money(_ value:Decimal)->String { let f=NumberFormatter();f.numberStyle = .currency;return f.string(from:value as NSDecimalNumber) ?? "$0.00" }
-    private func change(_ item:GroceryItem,_ delta:Int) { guard let i=items.firstIndex(where:{$0.id==item.id}) else{return};items[i].quantity=min(99,max(1,items[i].quantity+delta));save() }
+    private func change(_ item:NativeGroceryItem,_ delta:Int) { guard let i=items.firstIndex(where:{$0.id==item.id}) else{return};items[i].quantity=min(99,max(1,items[i].quantity+delta));save() }
     private func add(_ product:KrogerProducts.Product) {
         let title=product.description ?? "Kroger product"
         if let i=items.firstIndex(where:{ (product.upc != nil && $0.upc==product.upc) || $0.name.localizedCaseInsensitiveCompare(title) == .orderedSame }) {
