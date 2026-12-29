@@ -87,6 +87,14 @@ struct ContentView: View {
                 .accessibilityIdentifier("workspace.detail")
         }
         .navigationSplitViewStyle(.balanced)
+        .overlay {
+            if case .signedIn = authentication.state {
+                EmptyView()
+            } else {
+                NativeSignInView()
+                    .environmentObject(authentication)
+            }
+        }
         .tint(LifePalette.bronze)
         .preferredColorScheme(.dark)
         .task {
