@@ -156,6 +156,7 @@ struct NativeGroceriesView: View {
             Button("Cancel", role:.cancel) {}
         } message: { Text("This will send the listed UPCs and quantities to your connected Kroger account.") }
         .task { await refreshKrogerStatus() }
+        .onReceive(authentication.$state) { state in if case .signedIn = state { Task { await refreshKrogerStatus() } } else { krogerConnected=false } }
         .onOpenURL { handleKrogerCallback($0) }
     }
 
@@ -169,13 +170,13 @@ struct NativeGroceriesView: View {
         return data
     }
     private func connectKroger() async {
-        await run { let data=try await oauthRequest(action:"start"); let result=try JSONDecoder().decode([String:String].self,from:data); guard let raw=result["authorization_url"],let url=URL(string:raw) else { throw URLError(.badURL) }; await MainActor.run { openURL(url) } }
+        await run { let data=try await oauthRequest(action:"start"); let result=try JSONDecoder().decode([String:String].self,from:data); guard let raw=result["authorization_url"],let url=URL(string:raw) else { throw URLError(.badURL) }; openURL(url) }
     }
     private func refreshKrogerStatus() async {
         do { let data=try await oauthRequest(action:"status"); let result=try JSONDecoder().decode(KrogerStatus.self,from:data); krogerConnected=result.connected } catch { krogerConnected=false }
     }
     private func disconnectKroger() async {
-        do { _ = try await oauthRequest(action:"disconnect"); krogerConnected=false } catch { error="Unable to disconnect Kroger. Please try again." }
+        do { _ = try await oauthRequest(action:"disconnect"); krogerConnected=false } catch { self.error="Unable to disconnect Kroger. Please try again." }
     }
     private func submitCart() async {
         let cart=items.compactMap { item -> [String:Any]? in guard let upc=item.upc else{return nil}; return ["upc":upc,"quantity":item.quantity,"modality":cartModality] }
