@@ -45,6 +45,7 @@ struct NativeGroceriesView: View {
     @State private var showAdd = false
     @State private var showReview = false
     @State private var showNativeSignIn = false
+    @State private var pendingKrogerConnect = false
     @State private var krogerConnected = false
     @State private var cartModality = "PICKUP"
     @State private var showCartConfirmation = false
@@ -160,7 +161,20 @@ struct NativeGroceriesView: View {
             Button("Cancel", role:.cancel) {}
         } message: { Text("This will send the listed UPCs and quantities to your connected Kroger account.") }
         .task { await refreshKrogerStatus() }
-        .onReceive(authentication.$state) { state in if case .signedIn = state { Task { await refreshKrogerStatus() } } else { krogerConnected=false } }
+        .onReceive(authentication.$state) { state in
+            if case .signedIn = state {
+                Task {
+                    await refreshKrogerStatus()
+                    if pendingKrogerConnect {
+                        pendingKrogerConnect = false
+                        showNativeSignIn = false
+                        await connectKroger()
+                    }
+                }
+            } else {
+                krogerConnected = false
+            }
+        }
         .onOpenURL { handleKrogerCallback($0) }
     }
 
@@ -176,11 +190,13 @@ struct NativeGroceriesView: View {
     private func beginKrogerConnect() async {
         do {
             guard let token = try await authentication.authenticatedAccessToken(), !token.isEmpty else {
+                pendingKrogerConnect = true
                 showNativeSignIn = true
                 return
             }
             await connectKroger()
         } catch {
+            pendingKrogerConnect = true
             showNativeSignIn = true
         }
     }
@@ -226,12 +242,24 @@ struct NativeGroceriesView: View {
         guard let key=NativeRuntimeConfiguration.supabasePublishableKey else{throw URLError(.userAuthenticationRequired)}
         var r=URLRequest(url:url);r.setValue(key,forHTTPHeaderField:"apikey");r.setValue("Bearer "+key,forHTTPHeaderField:"Authorization")
         let (data,response)=try await URLSession.shared.data(for:r)
-        guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else{throw URLError(.badServerResponse)}
+        guard let http=response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        guard (200..<300).contains(http.statusCode) else {
+            let detail = String(data:data,encoding:.utf8) ?? "No response details"
+            throw NSError(domain:"KrogerCatalog",code:http.statusCode,userInfo:[NSLocalizedDescriptionKey:"HTTP \(http.statusCode): "+String(detail.prefix(240))])
+        }
         return data
     }
     private func findStores() async {
+        guard zip.count == 5, zip.allSatisfy(\.isNumber) else { error = "Enter a valid five-digit ZIP code."; return }
         guard let target=url("locations",["zipCode":zip]) else{return}
-        await run { let data=try await fetch(target);stores=try JSONDecoder().decode(KrogerLocations.self,from:data).data;if storeID.isEmpty{storeID=stores.first?.locationId ?? ""} }
+        stores = []
+        storeID = ""
+        await run {
+            let data = try await fetch(target)
+            stores = try JSONDecoder().decode(KrogerLocations.self,from:data).data
+            storeID = stores.first?.locationId ?? ""
+            if stores.isEmpty { error = "No Kroger stores were returned for ZIP code \(zip). Try a nearby ZIP code." }
+        }
     }
     private func search() async {
         guard let target=url("products",["term":term,"locationId":storeID]) else{return}
@@ -239,6 +267,8 @@ struct NativeGroceriesView: View {
     }
     private func run(_ work:() async throws->Void) async {
         busy=true;error=nil;defer{busy=false}
-        do { try await work() } catch { self.error = "Kroger catalog is unavailable. Verify the Supabase Edge Function is deployed and try again." }
+        do { try await work() } catch {
+            self.error = "Kroger request failed: \(error.localizedDescription)"
+        }
     }
 }

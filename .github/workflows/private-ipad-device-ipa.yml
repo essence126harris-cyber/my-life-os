@@ -35,6 +35,8 @@ jobs:
             -scheme MyLifeOSNativeApp
 
       - name: Archive iOS device app without signing credentials
+        env:
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
           set -euo pipefail
           xcodebuild archive \
@@ -44,6 +46,8 @@ jobs:
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/MyLifeOS.xcarchive" \
             -derivedDataPath "$RUNNER_TEMP/MyLifeOSDerivedData" \
+            SUPABASE_URL="https://keyvvlgzurzpeqybibqy.supabase.co" \
+            SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY" \
             CODE_SIGNING_ALLOWED=NO
 
       - name: Package unsigned IPA for Sideloadly or AltStore signing
