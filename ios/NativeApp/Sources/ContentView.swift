@@ -1634,7 +1634,7 @@ private struct NativeMoneyView: View {
                 importMessage = "CSV must include Date, Description (or Memo), and Amount columns."
                 return
             }
-            let trimCharacters = CharacterSet(charactersIn: " \\"")
+            let trimCharacters = CharacterSet(charactersIn: " \u{22}")
             let headers = rows[0].split(separator: ",").map { $0.trimmingCharacters(in: trimCharacters).lowercased() }
             guard let di = headers.firstIndex(of: "date"),
                   let ti = headers.firstIndex(where: { $0.contains("description") || $0 == "memo" }),
