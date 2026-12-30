@@ -67,16 +67,16 @@ private struct ThemePrintOverlay: View {
                     context.stroke(path, with: .color(mark), lineWidth: 13)
                 }
             case "leopard", "cheetah":
-                for row in 0..<Int(size.height / 42) + 1 {
-                    for column in 0..<Int(size.width / 48) + 1 {
+                for row in 0..<(Int(size.height / 42) + 1) {
+                    for column in 0..<(Int(size.width / 48) + 1) {
                         let rect = CGRect(x: CGFloat(column) * 48 + CGFloat((row % 2) * 17), y: CGFloat(row) * 42, width: printStyle == "leopard" ? 22 : 8, height: printStyle == "leopard" ? 17 : 8)
                         if printStyle == "leopard" { context.stroke(Path(ellipseIn: rect), with: .color(mark), lineWidth: 4) }
                         else { context.fill(Path(ellipseIn: rect), with: .color(mark)) }
                     }
                 }
             case "snakeskin":
-                for row in 0..<Int(size.height / 30) + 2 {
-                    for column in 0..<Int(size.width / 42) + 2 {
+                for row in 0..<(Int(size.height / 30) + 2) {
+                    for column in 0..<(Int(size.width / 42) + 2) {
                         let rect = CGRect(x: CGFloat(column) * 42 + CGFloat((row % 2) * 21), y: CGFloat(row) * 30, width: 42, height: 30)
                         var scale = Path()
                         scale.addRoundedRect(in: rect, cornerSize: CGSize(width: 15, height: 15))
