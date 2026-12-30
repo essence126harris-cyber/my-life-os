@@ -1106,7 +1106,9 @@ private struct NotesView: View {
 
 private struct NativeNoteEditor: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var workspace: NativeWorkspaceStore
     @State private var text: String
+    @State private var showingConvert = false
     let note: NativeNote
     let onSave: (String) -> Void
 
@@ -1139,6 +1141,9 @@ private struct NativeNoteEditor: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                 }
+                ToolbarItem(placement: .bottomBar) {
+                    Button { showingConvert = true } label: { Label("Convert To", systemImage: "arrow.trianglehead.2.clockwise.rotate.90") }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         onSave(cleanedText)
@@ -1147,6 +1152,10 @@ private struct NativeNoteEditor: View {
                     .disabled(cleanedText.isEmpty || cleanedText == note.text)
                 }
             }
+        }
+        .sheet(isPresented: $showingConvert) {
+            NativeNoteConversionSheet(note: NativeNote(id: note.id, text: cleanedText, createdAt: note.createdAt))
+                .environmentObject(workspace)
         }
         .preferredColorScheme(.dark)
         .presentationDetents([.medium, .large])
@@ -4083,6 +4092,7 @@ private struct NativeHealthFitnessView: View {
                 Text("MY LIFE OS  /  HEALTH & FITNESS").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
                 Text("Strength in every step.").font(.system(size: 36, weight: .regular, design: .serif)).foregroundStyle(LifePalette.cream)
                 Text("Your running, training and everyday wellness in one place.").font(.subheadline).foregroundStyle(LifePalette.muted)
+                WorkoutVideoLibraryView()
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                     fitnessMetric("THIS WEEK", value: String(format: "%.1f mi", weeklyMiles), symbol: "figure.run")
                     fitnessMetric("THIS MONTH", value: String(format: "%.1f mi", monthlyMiles), symbol: "calendar")
