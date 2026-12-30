@@ -61,6 +61,7 @@ struct NativeGroceriesView: View {
     @Environment(\.openURL) private var openURL
     @State private var items = Self.load()
     @AppStorage("native.groceries.list.v1") private var sharedItemsJSON = "[]"
+    @AppStorage("native.kroger.pendingIngredientBatch.v1") private var pendingIngredientBatchJSON = "[]"
     @AppStorage("native.kroger.zip.v1") private var zip = ""
     @AppStorage("native.kroger.storeID.v1") private var storeID = ""
     @State private var term = ""
@@ -76,6 +77,8 @@ struct NativeGroceriesView: View {
     @State private var krogerConnected = false
     @State private var cartModality = "PICKUP"
     @State private var showCartConfirmation = false
+    @State private var processingIngredientBatch = false
+    @State private var ingredientBatchMessage: String?
     private static let key = "native.groceries.list.v1"
     private static func load() -> [NativeGroceryItem] {
         if let json = UserDefaults.standard.string(forKey: key),
@@ -170,6 +173,7 @@ struct NativeGroceriesView: View {
                     Picker("Fulfillment",selection:$cartModality) { Text("Pickup").tag("PICKUP"); Text("Delivery").tag("DELIVERY"); Text("Shipping").tag("SHIP") }.pickerStyle(.segmented)
                     Button { showReview=true } label:{Label("Review Kroger cart",systemImage:"cart")}.buttonStyle(.borderedProminent).tint(bronze).disabled(items.isEmpty)
                 }.padding(18).background(panel,in:RoundedRectangle(cornerRadius:16))
+                if let ingredientBatchMessage { Text(ingredientBatchMessage).font(.footnote).foregroundStyle(.secondary) }
                 if let error { Text(error).font(.footnote).foregroundStyle(.orange) }
             }.padding(24).frame(maxWidth:1000,alignment:.leading).frame(maxWidth:.infinity,alignment:.topLeading)
         }.background(Color(red:0.055,green:0.047,blue:0.05)).navigationTitle("Groceries")
@@ -211,6 +215,10 @@ struct NativeGroceriesView: View {
         .task {
             if zip.count == 5 { await findStores() }
             await refreshKrogerStatus()
+            await processPendingIngredientBatch()
+        }
+        .onChange(of: pendingIngredientBatchJSON) { _ in
+            Task { await processPendingIngredientBatch() }
         }
         .onChange(of: sharedItemsJSON) { newValue in syncSharedGroceryList(newValue) }
         .onReceive(authentication.$state) { state in
@@ -267,6 +275,76 @@ struct NativeGroceriesView: View {
         guard cart.count == items.count, !cart.isEmpty else { self.error="Every cart item must have a Kroger UPC."; return }
         do { _ = try await oauthRequest(action:"cart",payload:["items":cart]); showReview=false; error=nil } catch { self.error="Kroger could not add the items. Reconnect your account and try again." }
     }
+    /// Resolve a recipe batch at the selected store, add confident UPC matches
+    /// to the connected Kroger cart, and retain unmatched ingredients for review.
+    private func processPendingIngredientBatch() async {
+        guard !processingIngredientBatch,
+              let requested = try? JSONDecoder().decode([String].self, from: Data(pendingIngredientBatchJSON.utf8)),
+              !requested.isEmpty else { return }
+        guard !storeID.isEmpty else {
+            ingredientBatchMessage = "Choose your Kroger store in Groceries to match recipe ingredients."
+            return
+        }
+        guard krogerConnected else {
+            ingredientBatchMessage = "Connect Kroger in Groceries to automatically add recipe ingredients to your cart."
+            return
+        }
+        processingIngredientBatch = true
+        defer { processingIngredientBatch = false }
+        ingredientBatchMessage = "Searching your selected Kroger store…"
+        var matched: [NativeGroceryItem] = []
+        var unmatched: [String] = []
+        for raw in requested {
+            let ingredient = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !ingredient.isEmpty, let target = url("products", ["term": ingredient, "locationId": storeID]) else {
+                unmatched.append(ingredient)
+                continue
+            }
+            do {
+                let data = try await fetch(target)
+                let candidates = try JSONDecoder().decode(KrogerProducts.self, from: data).data
+                let normalized = ingredient.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                let product = candidates.first { candidate in
+                    guard let title = candidate.description, let upc = candidate.upc,
+                          upc.count >= 8, upc.count <= 14, upc.allSatisfy({ $0.isNumber }) else { return false }
+                    let name = title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+                    return name.contains(normalized)
+                }
+                if let product, let upc = product.upc {
+                    matched.append(NativeGroceryItem(name: product.description ?? ingredient, upc: upc, price: product.regularPrice, imageURL: product.thumbnailURL))
+                } else { unmatched.append(ingredient) }
+            } catch { unmatched.append(ingredient) }
+        }
+        do {
+            if !matched.isEmpty {
+                let cart = matched.compactMap { item -> [String: Any]? in
+                    guard let upc = item.upc else { return nil }
+                    return ["upc": upc, "quantity": item.quantity, "modality": cartModality]
+                }
+                guard cart.count == matched.count else { throw URLError(.cannotParseResponse) }
+                _ = try await oauthRequest(action: "cart", payload: ["items": cart])
+            }
+            var updated = items
+            for item in matched {
+                if let index = updated.firstIndex(where: { $0.upc == item.upc }) {
+                    updated[index].quantity = min(99, updated[index].quantity + item.quantity)
+                    updated[index].price = item.price ?? updated[index].price
+                    updated[index].imageURL = item.imageURL ?? updated[index].imageURL
+                } else { updated.append(item) }
+            }
+            for name in unmatched where !updated.contains(where: { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
+                updated.append(NativeGroceryItem(name: name))
+            }
+            items = updated
+            save()
+            pendingIngredientBatchJSON = "[]"
+            ingredientBatchMessage = "Added \(matched.count) matched ingredient(s) to your Kroger cart. \(unmatched.count) need a manual match."
+        } catch {
+            ingredientBatchMessage = "Kroger could not add the matched ingredients. Your grocery list is saved for review."
+            self.error = "Automatic Kroger cart update failed: \(error.localizedDescription)"
+        }
+    }
+
     private func handleKrogerCallback(_ url:URL) {
         guard url.scheme=="mylifeos",url.host=="kroger",url.path=="/callback" else{return}
         let status=URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems?.first(where:{$0.name=="status"})?.value
