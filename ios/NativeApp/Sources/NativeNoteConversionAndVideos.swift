@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import UIKit
 import EventKit
 import Network
 
@@ -138,7 +139,7 @@ struct NativeNoteConversionSheet: View {
                     event.startDate = eventDate
                     event.endDate = eventDate.addingTimeInterval(3600)
                     event.calendar = store.defaultCalendarForNewEvents
-                    do { try store.save(event, span: .thisEvent); status = "Event added to Apple Calendar." }
+                    do { try store.save(event, span: .thisEvent); var savedLinks = UserDefaults.standard.dictionary(forKey: linksKey) as? [String: [String]] ?? [:]; savedLinks[note.id.uuidString, default: []].append(fingerprint); UserDefaults.standard.set(savedLinks, forKey: linksKey); status = "Event added to Apple Calendar." }
                     catch { status = error.localizedDescription }
                 }
             }
@@ -264,9 +265,9 @@ struct WorkoutVideoLibraryView: View {
                         }
                         Spacer()
                         Menu {
-                            Button(video.isFavorite ? "Remove favorite" : "Add favorite", systemImage: "heart") { update(video) { $0.isFavorite.toggle() } }
-                            Button("Mark completed", systemImage: "checkmark.circle") { update(video) { $0.completedAt = .now } }
-                            Button("Assign to workout", systemImage: "calendar") { assignment = video }
+                            Button(video.isFavorite ? "Remove favorite" : "Add favorite") { update(video) { $0.isFavorite.toggle() } }
+                            Button("Mark completed") { update(video) { $0.completedAt = .now } }
+                            Button("Assign to workout") { assignment = video }
                             Button("Delete video", role: .destructive) { videos.removeAll { $0.id == video.id }; save() }
                         } label: { Image(systemName: "ellipsis.circle").font(.title2).foregroundStyle(LifePalette.bronze) }
                     }
