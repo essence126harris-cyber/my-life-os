@@ -16,4 +16,5 @@
 <key>NSCalendarsFullAccessUsageDescription</key><string>My Life OS uses your permission to show and add events to your Apple Calendar.</string>
 <key>NSCalendarsUsageDescription</key><string>My Life OS uses your permission to show and add events to your Apple Calendar.</string>
 <key>NSLocationWhenInUseUsageDescription</key><string>My Life OS uses your location only to retrieve the local weather forecast shown on Today.</string>
+<key>NSHealthShareUsageDescription</key><string>My Life OS reads your workouts, walking and running distance, active energy, and heart rate to show your fitness activity and running progress. My Life OS does not write health data.</string>
 </dict></plist>

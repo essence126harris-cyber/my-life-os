@@ -3,19 +3,28 @@ import SwiftUI
 import UIKit
 import CoreLocation
 import UniformTypeIdentifiers
+import EventKit
+import Charts
+import HealthKit
+import WebKit
 
 enum LifePalette {
-    static let ink = Color(red: 0.055, green: 0.047, blue: 0.050)
-    static let panel = Color(red: 0.105, green: 0.087, blue: 0.086)
-    static let panelRaised = Color(red: 0.145, green: 0.116, blue: 0.112)
-    static let bronze = Color(red: 0.73, green: 0.56, blue: 0.37)
-    static let rose = Color(red: 0.72, green: 0.43, blue: 0.48)
-    static let cream = Color(red: 0.94, green: 0.89, blue: 0.82)
-    static let muted = Color(red: 0.66, green: 0.61, blue: 0.57)
+    // Dark-luxury foundation with restrained, playful pastel accents.
+    static let ink = Color(red: 0.055, green: 0.047, blue: 0.060)
+    static let panel = Color(red: 0.105, green: 0.087, blue: 0.115)
+    static let panelRaised = Color(red: 0.155, green: 0.125, blue: 0.165)
+    static let bronze = Color(red: 0.96, green: 0.82, blue: 0.43) // butter
+    static let rose = Color(red: 0.96, green: 0.62, blue: 0.77) // blush
+    static let cream = Color(red: 0.96, green: 0.93, blue: 0.91)
+    static let muted = Color(red: 0.70, green: 0.66, blue: 0.72)
+    static let lavender = Color(red: 0.78, green: 0.70, blue: 0.94)
+    static let lime = Color(red: 0.76, green: 0.92, blue: 0.48)
+    static let sky = Color(red: 0.57, green: 0.81, blue: 0.94)
 }
 
 struct ContentView: View {
     @State private var selection: NativeWorkspaceSection? = .overview
+    @Namespace private var sidebarSelectionAnimation
     @State private var columnVisibility: NavigationSplitViewVisibility = .automatic
     @State private var workspace = NativeWorkspaceStore()
     @StateObject private var authentication = NativeAuthenticationFactory.makeDevelopmentController(
@@ -36,32 +45,20 @@ struct ContentView: View {
                         .padding(.top, 12)
                         .padding(.bottom, 14)
 
-                    ForEach(NativeWorkspaceSection.allCases, id: \.self) { section in
-                        Button {
-                            selection = section
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: section.symbol)
-                                    .frame(width: 22)
-                                    .foregroundStyle(selection == section ? LifePalette.bronze : LifePalette.muted)
-                                Text(section.title)
-                                    .foregroundStyle(LifePalette.cream)
-                                Spacer(minLength: 0)
-                            }
-                            .font(.body)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 13)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                selection == section ? LifePalette.panelRaised : .clear,
-                                in: RoundedRectangle(cornerRadius: 10)
-                            )
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("workspace.sidebar.\(section)")
-                        .accessibilityAddTraits(selection == section ? .isSelected : [])
+                    ForEach(NativeWorkspaceSection.allCases.filter { $0 != .calendar && $0 != .roadmap }, id: \.self) { section in
+                        sidebarButton(for: section)
                     }
+
+                    Text("WORKSPACE")
+                        .font(.caption2.weight(.semibold))
+                        .tracking(1.5)
+                        .foregroundStyle(LifePalette.muted)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 18)
+                        .padding(.bottom, 4)
+
+                    sidebarButton(for: .calendar)
+                    sidebarButton(for: .roadmap)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
@@ -104,6 +101,40 @@ struct ContentView: View {
         }
     }
 
+    @ViewBuilder
+    private func sidebarButton(for section: NativeWorkspaceSection) -> some View {
+        Button {
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.82)) {
+                selection = section
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: section.symbol)
+                    .frame(width: 22)
+                    .foregroundStyle(selection == section ? LifePalette.ink : LifePalette.muted)
+                Text(section.title)
+                    .fontWeight(selection == section ? .semibold : .regular)
+                    .foregroundStyle(selection == section ? LifePalette.ink : LifePalette.cream)
+                Spacer(minLength: 0)
+            }
+            .font(.body)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 13)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                if selection == section {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(LifePalette.lavender)
+                        .matchedGeometryEffect(id: "sidebar-active-indicator", in: sidebarSelectionAnimation)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("workspace.sidebar.\(section)")
+        .accessibilityAddTraits(selection == section ? .isSelected : [])
+    }
+
     private func applyAuthenticationState(_ state: NativeAuthState) {
         switch state {
         case .signedIn(let account):
@@ -132,12 +163,18 @@ private struct TodayView: View {
     @State private var showingLegacyWorkspacePicker = false
     @State private var legacyPayload: MyLifeOSWorkspacePayload?
     @State private var legacyReviewError: String?
+    @State private var appleCalendarEvents: [TodayAppleCalendarEvent] = []
+    @State private var calendarAccessAvailable = false
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
     private var outstandingTasks: [NativeTask] { workspace.tasks.filter { !$0.isComplete } }
 
+    @State private var heartSprinkleID = UUID()
+    @State private var showHeartSprinkle = true
+
     var body: some View {
-        ScrollView {
+        ZStack(alignment: .top) {
+            ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
                 TodayWeatherCard()
@@ -173,7 +210,24 @@ private struct TodayView: View {
         }
         .background(LifePalette.ink)
         .accessibilityIdentifier("dashboard.scroll")
+            if showHeartSprinkle {
+                TodayHeartSprinkleView(animationID: heartSprinkleID) {
+                    showHeartSprinkle = false
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .transition(.opacity)
+            }
+        }
+        .onAppear {
+            heartSprinkleID = UUID()
+            showHeartSprinkle = true
+        }
         .navigationTitle("Today")
+        .task { loadThisWeekAppleCalendarEvents() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+            loadThisWeekAppleCalendarEvents()
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -274,6 +328,40 @@ private struct TodayView: View {
                 Text("Your schedule will appear here once you add your day.")
                     .font(.caption).foregroundStyle(LifePalette.muted)
             }
+            Divider().overlay(LifePalette.muted.opacity(0.35))
+            HStack {
+                Label("THIS WEEK", systemImage: "calendar.badge.clock")
+                    .font(.caption.weight(.semibold))
+                    .tracking(1)
+                    .foregroundStyle(LifePalette.lavender)
+                Spacer()
+                Text(thisWeekRangeLabel)
+                    .font(.caption2)
+                    .foregroundStyle(LifePalette.muted)
+            }
+            if !calendarAccessAvailable {
+                Text("Connect Apple Calendar in the Calendar tab to show your events here.")
+                    .font(.caption)
+                    .foregroundStyle(LifePalette.muted)
+            } else if appleCalendarEvents.isEmpty {
+                Text("No Apple Calendar events scheduled this week.")
+                    .font(.caption)
+                    .foregroundStyle(LifePalette.muted)
+            } else {
+                ForEach(appleCalendarEvents) { event in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(event.title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(LifePalette.cream)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(event.isAllDay ? "\(event.start.formatted(.dateTime.weekday(.wide))) · All day" : "\(event.start.formatted(.dateTime.weekday(.wide))) · \(event.start.formatted(date: .omitted, time: .shortened))–\(event.end.formatted(date: .omitted, time: .shortened))")
+                            .font(.caption2)
+                            .foregroundStyle(LifePalette.muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 3)
+                }
+            }
             Button { activeEditor = .schedule } label: { Label("Edit schedule", systemImage: "plus") }
                 .font(.caption.weight(.semibold))
                 .accessibilityIdentifier("dashboard.editor.schedule")
@@ -373,6 +461,48 @@ private struct TodayView: View {
         }
     }
 
+    private var thisWeekRangeLabel: String {
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        guard let interval = calendar.dateInterval(of: .weekOfYear, for: .now) else { return "MON–SUN" }
+        let end = calendar.date(byAdding: .day, value: -1, to: interval.end) ?? interval.end
+        return "\(interval.start.formatted(.dateTime.month(.abbreviated).day()))–\(end.formatted(.dateTime.month(.abbreviated).day()))"
+    }
+
+    @MainActor
+    private func loadThisWeekAppleCalendarEvents() {
+        let status = EKEventStore.authorizationStatus(for: .event)
+        if #available(iOS 17.0, *) {
+            calendarAccessAvailable = status == .fullAccess
+        } else {
+            calendarAccessAvailable = status == .authorized
+        }
+        guard calendarAccessAvailable else {
+            appleCalendarEvents = []
+            return
+        }
+        var calendar = Calendar.current
+        calendar.firstWeekday = 2
+        guard let interval = calendar.dateInterval(of: .weekOfYear, for: .now) else {
+            appleCalendarEvents = []
+            return
+        }
+        let store = EKEventStore()
+        let predicate = store.predicateForEvents(withStart: interval.start, end: interval.end, calendars: nil)
+        appleCalendarEvents = store.events(matching: predicate)
+            .sorted { $0.startDate < $1.startDate }
+            .map {
+                TodayAppleCalendarEvent(
+                    id: $0.eventIdentifier ?? "\($0.title ?? "event")-\($0.startDate.timeIntervalSince1970)",
+                    title: ($0.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled event" : ($0.title ?? "Untitled event"),
+                    start: $0.startDate,
+                    end: $0.endDate,
+                    isAllDay: $0.isAllDay
+                )
+            }
+    }
+
+
     private var calendarDays: [Int?] {
         let calendar = Calendar.current
         let components = calendar.dateComponents([.year, .month], from: .now)
@@ -383,6 +513,73 @@ private struct TodayView: View {
     }
 }
 
+
+private struct TodayHeartSprinkleView: View {
+    let animationID: UUID
+    let onFinished: () -> Void
+    @State private var startedAt: Date?
+    @State private var timerTask: Task<Void, Never>?
+
+    private let hearts: [HeartParticle] = (0..<22).map { index in
+        HeartParticle(
+            x: CGFloat((index * 47 + 13) % 97) / 100,
+            delay: Double(index % 7) * 0.13,
+            duration: 2.8 + Double(index % 5) * 0.24,
+            size: 10 + CGFloat(index % 4) * 4,
+            drift: CGFloat((index % 5) - 2) * 18,
+            rotation: Double((index % 7) - 3) * 12
+        )
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: startedAt == nil)) { timeline in
+                let elapsed = startedAt.map { timeline.date.timeIntervalSince($0) } ?? 0
+                ZStack(alignment: .topLeading) {
+                    ForEach(Array(hearts.enumerated()), id: \.offset) { _, heart in
+                        let progress = min(1, max(0, (elapsed - heart.delay) / heart.duration))
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: heart.size, weight: .regular))
+                            .foregroundStyle([LifePalette.rose, LifePalette.lavender, Color(red: 1, green: 0.72, blue: 0.82)][Int(heart.size) % 3].opacity(1 - progress * 0.35))
+                            .rotationEffect(.degrees(heart.rotation + progress * 80))
+                            .position(
+                                x: geometry.size.width * heart.x + heart.drift * progress,
+                                y: -24 + (geometry.size.height + 70) * progress
+                            )
+                            .opacity(progress > 0 && progress < 1 ? min(1, progress * 4) : 0)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onChange(of: timeline.date) { _, _ in
+                    if elapsed > 4.8 { onFinished() }
+                }
+            }
+        }
+        .task(id: animationID) {
+            startedAt = .now
+            try? await Task.sleep(for: .seconds(5))
+            onFinished()
+        }
+    }
+}
+
+private struct HeartParticle {
+    let x: CGFloat
+    let delay: Double
+    let duration: Double
+    let size: CGFloat
+    let drift: CGFloat
+    let rotation: Double
+}
+
+
+private struct TodayAppleCalendarEvent: Identifiable {
+    let id: String
+    let title: String
+    let start: Date
+    let end: Date
+    let isAllDay: Bool
+}
 
 private enum DashboardEditor: String, Identifiable {
     case schedule, calendar, savings, bill, wellness
@@ -503,7 +700,8 @@ private struct MetricTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(15)
-        .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+         .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(LifePalette.lavender.opacity(0.16), lineWidth: 1))
     }
 }
 
@@ -529,12 +727,12 @@ private struct DashboardCard<Content: View>: View {
         .frame(maxWidth: .infinity, minHeight: 170, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 18)
-                .fill(LifePalette.panel)
+                 .fill(LifePalette.panel)
                 .overlay(alignment: .topTrailing) {
-                    Circle().fill(LifePalette.rose.opacity(0.06)).frame(width: 100, height: 100).blur(radius: 25).offset(x: 25, y: -25)
+                    Circle().fill(LifePalette.lavender.opacity(0.10)).frame(width: 100, height: 100).blur(radius: 25).offset(x: 25, y: -25)
                 }
         )
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(LifePalette.bronze.opacity(0.18), lineWidth: 1))
+         .overlay(RoundedRectangle(cornerRadius: 18).stroke(LifePalette.lavender.opacity(0.22), lineWidth: 1))
     }
 }
 
@@ -927,22 +1125,89 @@ private struct NativeFeatureSectionView: View {
     }
 }
 
+private struct NativeMoneyTransaction: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var date: Date
+    var title: String
+    var category: String
+    var amount: Decimal
+    var notes: String
+}
+
+private struct NativeMoneyBudget: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var category: String
+    var monthlyLimit: Decimal
+}
+
 private struct NativeMoneyView: View {
     @EnvironmentObject private var workspace: NativeWorkspaceStore
     @State private var showingBillEditor = false
     @State private var showingSavingsEditor = false
+    @State private var showingTransactionEditor = false
+    @State private var showingBudgetEditor = false
+    @State private var transactions: [NativeMoneyTransaction] = Self.load([NativeMoneyTransaction].self, key: "native.money.transactions.v1")
+    @State private var budgets: [NativeMoneyBudget] = Self.load([NativeMoneyBudget].self, key: "native.money.budgets.v1")
+    @State private var searchText = ""
+    @State private var selectedCategory = "All"
+    @State private var selectedMonth = Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now
 
-    private var monthBills: [NativeBill] {
-        workspace.bills.filter {
-            Calendar.current.isDate($0.dueDate, equalTo: .now, toGranularity: .month)
+    private static func load<T: Decodable>(_ type: T.Type, key: String) -> T {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let value = try? JSONDecoder().decode(T.self, from: data) else {
+            if T.self == [NativeMoneyTransaction].self { return [] as! T }
+            return [] as! T
         }
+        return value
+    }
+    private func persistTransactions() {
+        guard let data = try? JSONEncoder().encode(transactions) else { return }
+        UserDefaults.standard.set(data, forKey: "native.money.transactions.v1")
+    }
+    private func persistBudgets() {
+        guard let data = try? JSONEncoder().encode(budgets) else { return }
+        UserDefaults.standard.set(data, forKey: "native.money.budgets.v1")
+    }
+    private var monthBills: [NativeBill] {
+        workspace.bills.filter { Calendar.current.isDate($0.dueDate, equalTo: .now, toGranularity: .month) }
     }
     private var monthlyTotal: Decimal { monthBills.reduce(0) { $0 + $1.amount } }
     private var paidTotal: Decimal { monthBills.filter(\.isPaid).reduce(0) { $0 + $1.amount } }
-    private var upcomingTotal: Decimal { workspace.bills.filter { !$0.isPaid && $0.dueDate >= Calendar.current.startOfDay(for: .now) }.reduce(0) { $0 + $1.amount } }
+    private var upcomingTotal: Decimal {
+        workspace.bills.filter { !$0.isPaid && $0.dueDate >= Calendar.current.startOfDay(for: .now) }.reduce(0) { $0 + $1.amount }
+    }
     private var progress: Double {
         guard workspace.savings.targetAmount > 0 else { return 0 }
         return min(1, max(0, NSDecimalNumber(decimal: workspace.savings.savedAmount / workspace.savings.targetAmount).doubleValue))
+    }
+    private var monthTransactions: [NativeMoneyTransaction] {
+        transactions.filter { Calendar.current.isDate($0.date, equalTo: selectedMonth, toGranularity: .month) }
+    }
+    private var previousMonth: Date {
+        Calendar.current.date(byAdding: .month, value: -1, to: selectedMonth) ?? selectedMonth
+    }
+    private var currentSpend: Decimal { monthTransactions.reduce(0) { $0 + $1.amount } }
+    private var previousSpend: Decimal {
+        transactions.filter { Calendar.current.isDate($0.date, equalTo: previousMonth, toGranularity: .month) }.reduce(0) { $0 + $1.amount }
+    }
+    private var categoryTotals: [(category: String, amount: Decimal)] {
+        Dictionary(grouping: monthTransactions, by: \.category)
+            .map { (category: $0.key, amount: $0.value.reduce(0) { $0 + $1.amount }) }
+            .sorted { $0.amount > $1.amount }
+    }
+    private var filteredTransactions: [NativeMoneyTransaction] {
+        monthTransactions.filter {
+            (selectedCategory == "All" || $0.category == selectedCategory) &&
+            (searchText.isEmpty || $0.title.localizedCaseInsensitiveContains(searchText) || $0.category.localizedCaseInsensitiveContains(searchText) || $0.notes.localizedCaseInsensitiveContains(searchText))
+        }.sorted { $0.date > $1.date }
+    }
+    private var categories: [String] {
+        ["All"] + Array(Set(transactions.map(\.category))).sorted()
+    }
+    private var totalBudget: Decimal { budgets.reduce(0) { $0 + $1.monthlyLimit } }
+    private var budgetProgress: Double {
+        guard totalBudget > 0 else { return 0 }
+        return min(1, NSDecimalNumber(decimal: currentSpend / totalBudget).doubleValue)
     }
 
     var body: some View {
@@ -956,73 +1221,310 @@ private struct NativeMoneyView: View {
                     moneyMetric("STILL UPCOMING", value: upcomingTotal, symbol: "clock")
                     moneyMetric("SAVINGS BALANCE", value: workspace.savings.savedAmount, symbol: "banknote")
                 }
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Label("SAVINGS GOAL", systemImage: "target").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
-                        Spacer()
-                        Button("Edit") { showingSavingsEditor = true }.font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
-                    }
-                    Text(workspace.savings.goalName).font(.system(size: 24, design: .serif)).foregroundStyle(LifePalette.cream)
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(workspace.savings.savedAmount, format: .currency(code: Locale.current.currency?.identifier ?? "USD")).font(.system(size: 27, weight: .medium, design: .serif)).foregroundStyle(LifePalette.cream)
-                        Spacer()
-                        Text("of " + workspace.savings.targetAmount.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD"))).font(.subheadline).foregroundStyle(LifePalette.muted)
-                    }
-                    GeometryReader { proxy in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(LifePalette.panelRaised)
-                            Capsule().fill(LifePalette.bronze).frame(width: proxy.size.width * progress)
-                        }
-                    }.frame(height: 9)
-                    HStack {
-                        Text("\(Int(progress * 100))% complete").font(.caption).foregroundStyle(LifePalette.muted)
-                        Spacer()
-                        Text("Weekly: " + workspace.savings.weeklyContribution.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD"))).font(.caption).foregroundStyle(LifePalette.muted)
-                    }
-                }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
-                HStack {
-                    Text("BILLS & DUE DATES").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
-                    Spacer()
-                    Button { showingBillEditor = true } label: { Label("Add bill", systemImage: "plus") }.font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
-                }
-                if workspace.bills.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Your bill list starts here.").font(.system(size: 21, design: .serif)).foregroundStyle(LifePalette.cream)
-                        Text("Add a bill to track its amount, due date and payment status.").font(.subheadline).foregroundStyle(LifePalette.muted)
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
-                } else {
-                    ForEach(workspace.bills.sorted { $0.dueDate < $1.dueDate }) { bill in
-                        HStack(spacing: 12) {
-                            Button { workspace.toggleBillPaid(bill) } label: {
-                                Image(systemName: bill.isPaid ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(bill.isPaid ? LifePalette.bronze : LifePalette.muted)
-                            }.buttonStyle(.plain).accessibilityLabel(bill.isPaid ? "Mark \(bill.title) unpaid" : "Mark \(bill.title) paid")
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(bill.title).font(.headline).foregroundStyle(LifePalette.cream)
-                                Text("Due " + bill.dueDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(LifePalette.muted)
-                            }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 4) {
-                                Text(bill.amount, format: .currency(code: Locale.current.currency?.identifier ?? "USD")).font(.headline.monospacedDigit()).foregroundStyle(LifePalette.cream)
-                                Text(bill.isPaid ? "PAID" : "UNPAID").font(.caption2.weight(.semibold)).foregroundStyle(bill.isPaid ? LifePalette.bronze : LifePalette.muted)
-                            }
-                        }.padding(14).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 13))
-                        .contextMenu { Button("Delete bill", role: .destructive) { if let index = workspace.bills.firstIndex(where: { $0.id == bill.id }) { workspace.deleteBills(at: IndexSet(integer: index)) } } }
-                    }
-                }
-                Text("Monthly overview totals bills by due date. Mark bills paid as you go; your savings goal is tracked separately.").font(.caption).foregroundStyle(LifePalette.muted)
-            }.padding(22).frame(maxWidth: 900, alignment: .leading)
+
+                spendingSection
+                budgetSection
+                transactionSection
+                savingsSection
+                billsSection
+
+                Text("Transactions and budgets are stored locally on this iPad. Bill and savings records continue using your existing workspace storage.")
+                    .font(.caption).foregroundStyle(LifePalette.muted)
+            }.padding(22).frame(maxWidth: 1000, alignment: .leading)
         }
         .background(LifePalette.ink)
         .sheet(isPresented: $showingBillEditor) { NativeBillEditor() }
         .sheet(isPresented: $showingSavingsEditor) { NativeSavingsEditor() }
+        .sheet(isPresented: $showingTransactionEditor) {
+            NativeMoneyTransactionEditor { transaction in
+                transactions.append(transaction)
+                persistTransactions()
+            }
+        }
+        .sheet(isPresented: $showingBudgetEditor) {
+            NativeMoneyBudgetEditor(existing: budgets) { updated in
+                budgets = updated
+                persistBudgets()
+            }
+        }
         .accessibilityIdentifier("money.dashboard")
     }
 
+    private var spendingSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("SPENDING ANALYTICS", systemImage: "chart.pie").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+                Spacer()
+                monthNavigation
+            }
+            Text(selectedMonth.formatted(.dateTime.month(.wide).year())).font(.system(.title2, design: .serif)).foregroundStyle(LifePalette.cream)
+            HStack(spacing: 12) {
+                moneyMetric("SPENDING", value: currentSpend, symbol: "arrow.down.right")
+                moneyMetric("PREVIOUS MONTH", value: previousSpend, symbol: "calendar")
+            }
+            if previousSpend > 0 {
+                let change = NSDecimalNumber(decimal: (currentSpend - previousSpend) / previousSpend * 100).doubleValue
+                Text("\(abs(Int(change.rounded())))% \(change > 0 ? "more" : "less") than the previous month")
+                    .font(.caption.weight(.medium)).foregroundStyle(change > 0 ? LifePalette.rose : LifePalette.lime)
+            } else {
+                Text("Add transactions to compare spending month over month.")
+                    .font(.caption).foregroundStyle(LifePalette.muted)
+            }
+            if categoryTotals.isEmpty {
+                emptyMoneyCard("Your spending picture starts here.", detail: "Add transactions to see category totals and monthly comparisons.")
+            } else {
+                Chart(categoryTotals, id: \.category) { item in
+                    BarMark(x: .value("Amount", NSDecimalNumber(decimal: item.amount).doubleValue), y: .value("Category", item.category))
+                        .foregroundStyle(LifePalette.rose.gradient)
+                        .cornerRadius(5)
+                }
+                .frame(height: CGFloat(max(130, categoryTotals.count * 38)))
+                .chartXAxis { AxisMarks(position: .bottom) { _ in AxisGridLine().foregroundStyle(LifePalette.muted.opacity(0.15)); AxisValueLabel().foregroundStyle(LifePalette.muted) } }
+                .chartYAxis { AxisMarks { _ in AxisValueLabel().foregroundStyle(LifePalette.cream) } }
+                ForEach(categoryTotals, id: \.category) { item in
+                    HStack {
+                        Text(item.category).font(.subheadline).foregroundStyle(LifePalette.cream)
+                        Spacer()
+                        Text(item.amount, format: .currency(code: Locale.current.currency?.identifier ?? "USD")).font(.subheadline.monospacedDigit()).foregroundStyle(LifePalette.muted)
+                    }
+                }
+            }
+        }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private var monthNavigation: some View {
+        HStack(spacing: 8) {
+            Button { selectedMonth = Calendar.current.date(byAdding: .month, value: -1, to: selectedMonth) ?? selectedMonth } label: { Image(systemName: "chevron.left") }
+            Button("Today") { selectedMonth = Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now }
+                .font(.caption.weight(.semibold))
+            Button { selectedMonth = Calendar.current.date(byAdding: .month, value: 1, to: selectedMonth) ?? selectedMonth } label: { Image(systemName: "chevron.right") }
+        }.buttonStyle(.plain).foregroundStyle(LifePalette.lavender)
+    }
+
+    private var budgetSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("BUDGET PLANNER", systemImage: "chart.bar").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+                Spacer()
+                Button { showingBudgetEditor = true } label: { Label("Edit budgets", systemImage: "slider.horizontal.3") }.font(.caption.weight(.semibold)).tint(LifePalette.bronze)
+            }
+            if budgets.isEmpty {
+                emptyMoneyCard("Set your monthly spending limits.", detail: "Create category budgets to compare planned amounts with your actual transactions.")
+            } else {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("ACTUAL SPENDING").font(.caption2.weight(.semibold)).foregroundStyle(LifePalette.muted)
+                        Text(currentSpend, format: .currency(code: Locale.current.currency?.identifier ?? "USD")).font(.title2.monospacedDigit()).foregroundStyle(LifePalette.cream)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 4) {
+                        Text("PLANNED").font(.caption2.weight(.semibold)).foregroundStyle(LifePalette.muted)
+                        Text(totalBudget, format: .currency(code: Locale.current.currency?.identifier ?? "USD")).font(.title2.monospacedDigit()).foregroundStyle(LifePalette.cream)
+                    }
+                }
+                ProgressView(value: budgetProgress).tint(budgetProgress > 1 ? LifePalette.rose : LifePalette.bronze)
+                ForEach(budgets) { budget in
+                    let actual = monthTransactions.filter { $0.category == budget.category }.reduce(0) { $0 + $1.amount }
+                    let ratio = budget.monthlyLimit > 0 ? NSDecimalNumber(decimal: actual / budget.monthlyLimit).doubleValue : 0
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(budget.category).font(.subheadline.weight(.medium)).foregroundStyle(LifePalette.cream)
+                            Spacer()
+                            Text("\(actual.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD"))) / \(budget.monthlyLimit.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))")
+                                .font(.caption.monospacedDigit()).foregroundStyle(ratio > 1 ? LifePalette.rose : LifePalette.muted)
+                        }
+                        ProgressView(value: min(1, ratio)).tint(ratio > 1 ? LifePalette.rose : LifePalette.lavender)
+                    }
+                }
+            }
+        }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private var transactionSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("TRANSACTIONS", systemImage: "list.bullet.rectangle").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+                Spacer()
+                Button { showingTransactionEditor = true } label: { Label("Add transaction", systemImage: "plus") }.font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
+            }
+            TextField("Search transactions", text: $searchText)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityIdentifier("money.transaction.search")
+            Picker("Category filter", selection: $selectedCategory) {
+                ForEach(categories, id: \.self) { Text($0).tag($0) }
+            }.pickerStyle(.menu).tint(LifePalette.lavender)
+            if filteredTransactions.isEmpty {
+                emptyMoneyCard("No matching transactions.", detail: "Try another search or category, or add a transaction.")
+            } else {
+                ForEach(filteredTransactions) { transaction in
+                    HStack(spacing: 12) {
+                        Image(systemName: "creditcard").foregroundStyle(LifePalette.rose).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(transaction.title).font(.subheadline.weight(.semibold)).foregroundStyle(LifePalette.cream)
+                            Text("\(transaction.category) · \(transaction.date.formatted(date: .abbreviated, time: .omitted))")
+                                .font(.caption).foregroundStyle(LifePalette.muted)
+                        }
+                        Spacer()
+                        Text(transaction.amount, format: .currency(code: Locale.current.currency?.identifier ?? "USD"))
+                            .font(.subheadline.monospacedDigit()).foregroundStyle(LifePalette.cream)
+                        Menu {
+                            Button("Delete transaction", role: .destructive) {
+                                transactions.removeAll { $0.id == transaction.id }
+                                persistTransactions()
+                            }
+                        } label: { Image(systemName: "ellipsis").foregroundStyle(LifePalette.muted) }
+                    }.padding(12).background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 12))
+                }
+            }
+        }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private var savingsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label("SAVINGS GOAL", systemImage: "target").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+                Spacer()
+                Button("Edit") { showingSavingsEditor = true }.font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
+            }
+            Text(workspace.savings.goalName).font(.system(size: 24, design: .serif)).foregroundStyle(LifePalette.cream)
+            HStack(alignment: .firstTextBaseline) {
+                Text(workspace.savings.savedAmount, format: .currency(code: Locale.current.currency?.identifier ?? "USD")).font(.system(size: 27, weight: .medium, design: .serif)).foregroundStyle(LifePalette.cream)
+                Spacer()
+                Text("of " + workspace.savings.targetAmount.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD"))).font(.subheadline).foregroundStyle(LifePalette.muted)
+            }
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(LifePalette.panelRaised)
+                    Capsule().fill(LifePalette.bronze).frame(width: proxy.size.width * progress)
+                }
+            }.frame(height: 9)
+            HStack {
+                Text("\(Int(progress * 100))% complete").font(.caption).foregroundStyle(LifePalette.muted)
+                Spacer()
+                Text("Weekly: " + workspace.savings.weeklyContribution.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD"))).font(.caption).foregroundStyle(LifePalette.muted)
+            }
+        }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private var billsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("BILLS & DUE DATES").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+                Spacer()
+                Button { showingBillEditor = true } label: { Label("Add bill", systemImage: "plus") }.font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
+            }
+            if workspace.bills.isEmpty {
+                emptyMoneyCard("Your bill list starts here.", detail: "Add a bill to track its amount, due date and payment status.")
+            } else {
+                ForEach(workspace.bills.sorted { $0.dueDate < $1.dueDate }) { bill in
+                    HStack(spacing: 12) {
+                        Button { workspace.toggleBillPaid(bill) } label: {
+                            Image(systemName: bill.isPaid ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(bill.isPaid ? LifePalette.bronze : LifePalette.muted)
+                        }.buttonStyle(.plain).accessibilityLabel(bill.isPaid ? "Mark \(bill.title) unpaid" : "Mark \(bill.title) paid")
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(bill.title).font(.headline).foregroundStyle(LifePalette.cream)
+                            Text("Due " + bill.dueDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(LifePalette.muted)
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text(bill.amount, format: .currency(code: Locale.current.currency?.identifier ?? "USD")).font(.headline.monospacedDigit()).foregroundStyle(LifePalette.cream)
+                            Text(bill.isPaid ? "PAID" : "UNPAID").font(.caption2.weight(.semibold)).foregroundStyle(bill.isPaid ? LifePalette.bronze : LifePalette.muted)
+                        }
+                    }.padding(14).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 13))
+                    .contextMenu { Button("Delete bill", role: .destructive) { if let index = workspace.bills.firstIndex(where: { $0.id == bill.id }) { workspace.deleteBills(at: IndexSet(integer: index)) } } }
+                }
+            }
+        }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func emptyMoneyCard(_ title: String, detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.system(size: 20, design: .serif)).foregroundStyle(LifePalette.cream)
+            Text(detail).font(.subheadline).foregroundStyle(LifePalette.muted)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
+            .background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 14))
+    }
     private func moneyMetric(_ title: String, value: Decimal, symbol: String) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             Label(title, systemImage: symbol).font(.caption2.weight(.semibold)).tracking(0.7).foregroundStyle(LifePalette.muted)
             Text(value, format: .currency(code: Locale.current.currency?.identifier ?? "USD")).font(.system(size: 20, weight: .medium, design: .serif)).monospacedDigit().foregroundStyle(LifePalette.cream)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(14).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(14).background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+private struct NativeMoneyTransactionEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var amount = ""
+    @State private var category = "Groceries"
+    @State private var date = Date.now
+    @State private var notes = ""
+    let onSave: (NativeMoneyTransaction) -> Void
+    private let categoryOptions = ["Housing", "Transportation", "Groceries", "Dining", "Shopping", "Utilities", "Health", "Entertainment", "Travel", "Other"]
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Transaction details") {
+                    TextField("Description", text: $title)
+                    TextField("Amount", text: $amount).keyboardType(.decimalPad)
+                    Picker("Category", selection: $category) { ForEach(categoryOptions, id: \.self) { Text($0).tag($0) } }
+                    DatePicker("Date", selection: $date, displayedComponents: .date)
+                    TextField("Notes (optional)", text: $notes, axis: .vertical)
+                }
+            }.navigationTitle("Add transaction").toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        guard let value = Decimal(string: amount.replacingOccurrences(of: ",", with: ""), locale: Locale.current), value > 0 else { return }
+                        onSave(NativeMoneyTransaction(date: date, title: title.trimmingCharacters(in: .whitespacesAndNewlines), category: category, amount: value, notes: notes))
+                        dismiss()
+                    }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (Decimal(string: amount) ?? 0) <= 0)
+                }
+            }
+        }.preferredColorScheme(.dark)
+    }
+}
+
+private struct NativeMoneyBudgetEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var rows: [NativeMoneyBudget]
+    @State private var category = "Housing"
+    @State private var amount = ""
+    let onSave: ([NativeMoneyBudget]) -> Void
+    private let options = ["Housing", "Transportation", "Groceries", "Dining", "Shopping", "Utilities", "Health", "Entertainment", "Travel", "Other"]
+    init(existing: [NativeMoneyBudget], onSave: @escaping ([NativeMoneyBudget]) -> Void) {
+        _rows = State(initialValue: existing)
+        self.onSave = onSave
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Monthly category budget") {
+                    Picker("Category", selection: $category) { ForEach(options, id: \.self) { Text($0).tag($0) } }
+                    TextField("Monthly limit", text: $amount).keyboardType(.decimalPad)
+                    Button("Add or update category") {
+                        guard let value = Decimal(string: amount.replacingOccurrences(of: ",", with: ""), locale: Locale.current), value >= 0 else { return }
+                        if let index = rows.firstIndex(where: { $0.category == category }) { rows[index].monthlyLimit = value }
+                        else { rows.append(NativeMoneyBudget(category: category, monthlyLimit: value)) }
+                        amount = ""
+                    }.disabled((Decimal(string: amount) ?? -1) < 0)
+                }
+                Section("Your budgets") {
+                    if rows.isEmpty { Text("No category budgets yet.") }
+                    ForEach(rows) { row in
+                        HStack {
+                            Text(row.category)
+                            Spacer()
+                            Text(row.monthlyLimit, format: .currency(code: Locale.current.currency?.identifier ?? "USD"))
+                            Button(role: .destructive) { rows.removeAll { $0.id == row.id } } label: { Image(systemName: "trash") }
+                        }
+                    }
+                }
+            }.navigationTitle("Edit budgets").toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(rows); dismiss() } }
+            }
+        }.preferredColorScheme(.dark)
     }
 }
 
@@ -1110,76 +1612,335 @@ private struct NativeTradingRecord: Identifiable, Codable {
     var setup: String
     var result: String
     var notes: String
+    var pnl: Double? = nil
+    var fees: Double? = nil
+    var quantity: Int? = nil
+    var followedPlan: Bool? = nil
+    var screenshotData: [String]? = nil
+    var reviewNotes: String? = nil
+    var mistake: String? = nil
+    var checklistCompleted: [String]? = nil
+
+    var netPnL: Double? { pnl.map { $0 - (fees ?? 0) } }
+}
+
+private struct NativeTradingEducationItem: Identifiable, Codable {
+    var id = UUID()
+    var title: String
+    var url: String
+    var topic: String
+    var notes: String
+    var dateAdded: Date = .now
 }
 
 private struct NativeTradingJournalView: View {
-    @State private var records: [NativeTradingRecord] = Self.load()
+    @State private var records: [NativeTradingRecord] = Self.load(NativeTradingRecord.self, key: "native.trading.journal.v1")
+    @State private var education: [NativeTradingEducationItem] = Self.load(NativeTradingEducationItem.self, key: "native.trading.education.v1")
     @State private var showingEditor = false
-    private static let key = "native.trading.journal.v1"
-    private static func load() -> [NativeTradingRecord] {
+    @State private var showingVideoEditor = false
+    @State private var activeSection = "Education"
+    @State private var searchText = ""
+    @State private var selectedInstrument = "All"
+
+    private static func load<T: Decodable>(_ type: T.Type, key: String) -> [T] {
         guard let data = UserDefaults.standard.data(forKey: key),
-              let value = try? JSONDecoder().decode([NativeTradingRecord].self, from: data) else { return [] }
+              let value = try? JSONDecoder().decode([T].self, from: data) else { return [] }
         return value
     }
-    private func save() {
-        if let data = try? JSONEncoder().encode(records) { UserDefaults.standard.set(data, forKey: Self.key) }
+    private func saveJournal() {
+        if let data = try? JSONEncoder().encode(records) { UserDefaults.standard.set(data, forKey: "native.trading.journal.v1") }
     }
+    private func saveEducation() {
+        if let data = try? JSONEncoder().encode(education) { UserDefaults.standard.set(data, forKey: "native.trading.education.v1") }
+    }
+
+    private var measuredTrades: [NativeTradingRecord] { records.filter { $0.netPnL != nil } }
+    private var netTotal: Double { measuredTrades.compactMap(\.netPnL).reduce(0, +) }
+    private var winningTrades: [NativeTradingRecord] { measuredTrades.filter { ($0.netPnL ?? 0) > 0 } }
+    private var losingTrades: [NativeTradingRecord] { measuredTrades.filter { ($0.netPnL ?? 0) < 0 } }
+    private var grossWins: Double { winningTrades.compactMap(\.netPnL).reduce(0, +) }
+    private var grossLosses: Double { abs(losingTrades.compactMap(\.netPnL).reduce(0, +)) }
+    private var profitFactor: String {
+        guard grossLosses > 0 else { return grossWins > 0 ? "∞" : "—" }
+        return String(format: "%.2f", grossWins / grossLosses)
+    }
+    private var measuredWinRate: String {
+        guard !measuredTrades.isEmpty else { return "—" }
+        return "\(Int(Double(winningTrades.count) / Double(measuredTrades.count) * 100))%"
+    }
+
+    private var journalWinRateLabel: String {
+        guard !records.isEmpty else { return "—" }
+        let wins = records.reduce(into: 0) { count, record in
+            if record.result == "Win" { count += 1 }
+        }
+        let percentage = Int((Double(wins) / Double(records.count) * 100).rounded())
+        return "\(percentage)%"
+    }
+    private var filteredRecords: [NativeTradingRecord] {
+        records.filter { record in
+            let matchesInstrument = selectedInstrument == "All" || record.instrument == selectedInstrument
+            let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let matchesSearch = query.isEmpty || [record.instrument, record.setup, record.result, record.notes].contains { $0.localizedCaseInsensitiveContains(query) }
+            return matchesInstrument && matchesSearch
+        }.sorted { $0.date > $1.date }
+    }
+    private var setupSummaries: [(name: String, count: Int, net: Double)] {
+        let names = Array(Set(measuredTrades.map(\.setup))).sorted()
+        return names.map { name in
+            let trades = measuredTrades.filter { $0.setup == name }
+            return (name, trades.count, trades.compactMap(\.netPnL).reduce(0, +))
+        }.sorted { $0.net > $1.net }
+    }
+    private func money(_ value: Double) -> String {
+        value.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD"))
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Text("MY LIFE OS  /  TRADING").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
                 Text("Trade with a plan.").font(.system(size: 36, design: .serif)).foregroundStyle(LifePalette.cream)
-                Text("A private journal for setups, execution, outcomes and lessons.").font(.subheadline).foregroundStyle(LifePalette.muted)
-                HStack {
+                Text("Build your knowledge. Review your execution.").font(.subheadline).foregroundStyle(LifePalette.muted)
+
+                HStack(spacing: 10) {
+                    tradingMetric("SAVED LESSONS", "\(education.count)")
                     tradingMetric("JOURNAL ENTRIES", "\(records.count)")
-                    tradingMetric("WINNING", "\(records.filter { $0.result == "Win" }.count)")
-                    tradingMetric("LOSING", "\(records.filter { $0.result == "Loss" }.count)")
+                    tradingMetric("WIN RATE", journalWinRateLabel)
                 }
-                HStack {
-                    Text("TRADE JOURNAL").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
-                    Spacer()
-                    Button { showingEditor = true } label: { Label("Add trade", systemImage: "plus") }
+
+                Picker("Trading section", selection: $activeSection) {
+                    Text("Education").tag("Education")
+                    Text("Trading Journal").tag("Trading Journal")
                 }
-                if records.isEmpty {
-                    Text("Your first trade review starts here. Record the setup and the lesson—not just the result.")
-                        .font(.subheadline).foregroundStyle(LifePalette.muted).padding(20)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                .pickerStyle(.segmented).tint(LifePalette.bronze)
+                .accessibilityIdentifier("trading.sectionPicker")
+
+                if activeSection == "Education" {
+                    educationSection
+                } else {
+                    journalSection
                 }
-                ForEach(records.sorted { $0.date > $1.date }) { record in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text(record.instrument).font(.headline).foregroundStyle(LifePalette.cream)
-                            Text("· \(record.setup)").font(.subheadline).foregroundStyle(LifePalette.muted)
-                            Spacer()
-                            Text(record.result.uppercased()).font(.caption2.weight(.bold))
-                                .foregroundStyle(record.result == "Win" ? LifePalette.bronze : record.result == "Loss" ? LifePalette.rose : LifePalette.muted)
-                        }
-                        Text(record.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(LifePalette.muted)
-                        if !record.notes.isEmpty { Text(record.notes).font(.subheadline).foregroundStyle(LifePalette.cream) }
-                        HStack {
-                            Spacer()
-                            Button(role: .destructive) { records.removeAll { $0.id == record.id }; save() } label: {
-                                Label("Delete", systemImage: "trash").font(.caption)
-                            }
-                        }
-                    }.padding(16).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 15))
-                }
-                Text("Journal entries stay on this iPad. This screen does not place trades or connect to a broker.")
-                    .font(.caption).foregroundStyle(LifePalette.muted)
             }.padding(24).frame(maxWidth: 1000, alignment: .leading)
-        }.background(LifePalette.ink).navigationTitle("Trading")
-         .sheet(isPresented: $showingEditor) {
-            NativeTradingEditor { record in records.append(record); save() }
-         }
-         .accessibilityIdentifier("trading.journal")
+        }
+        .background(LifePalette.ink)
+        .navigationTitle("Trading")
+        .sheet(isPresented: $showingEditor) {
+            NativeTradingEditor { record in records.append(record); saveJournal() }
+        }
+        .sheet(isPresented: $showingVideoEditor) {
+            NativeTradingEducationEditor { item in education.append(item); saveEducation() }
+        }
+        .accessibilityIdentifier("trading.dashboard")
     }
+
+    private var educationSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("TRADING EDUCATION").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+                    Text("Your personal video library").font(.title3).foregroundStyle(LifePalette.cream)
+                }
+                Spacer()
+                Button { showingVideoEditor = true } label: { Label("Save video", systemImage: "plus") }
+                    .font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
+            }
+            if education.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Image(systemName: "play.rectangle").font(.system(size: 28)).foregroundStyle(LifePalette.bronze)
+                    Text("Build your trading library.").font(.system(.title3, design: .serif)).foregroundStyle(LifePalette.cream)
+                    Text("Paste a YouTube link to save a lesson here. Add a topic and notes so you can find it when you study.")
+                        .font(.subheadline).foregroundStyle(LifePalette.muted)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                    .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+            }
+            ForEach(education.sorted { $0.dateAdded > $1.dateAdded }) { item in
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "play.rectangle.fill").font(.system(size: 27)).foregroundStyle(LifePalette.rose)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(item.title).font(.headline).foregroundStyle(LifePalette.cream)
+                            Text(item.topic).font(.caption.weight(.semibold)).foregroundStyle(LifePalette.bronze)
+                        }
+                        Spacer(minLength: 4)
+                        Menu {
+                            Button("Delete saved video", role: .destructive) {
+                                education.removeAll { $0.id == item.id }
+                                saveEducation()
+                            }
+                        } label: { Image(systemName: "ellipsis").foregroundStyle(LifePalette.muted).padding(4) }
+                    }
+                    if !item.notes.isEmpty { Text(item.notes).font(.subheadline).foregroundStyle(LifePalette.muted) }
+                    Link(destination: URL(string: item.url)!) {
+                        Label("Watch on YouTube", systemImage: "arrow.up.right.square")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(LifePalette.cream)
+                            .padding(.horizontal, 13).padding(.vertical, 9)
+                            .background(LifePalette.panelRaised, in: Capsule())
+                    }
+                }.padding(16).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 15))
+            }
+            Text("Your saved links, topics and notes are stored on this iPad. Internet is required to stream YouTube videos.")
+                .font(.caption).foregroundStyle(LifePalette.muted)
+        }
+    }
+
+    private var journalSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("TRADE JOURNAL").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+                    Text("Performance overview").font(.title3).foregroundStyle(LifePalette.cream)
+                }
+                Spacer()
+                Button { showingEditor = true } label: { Label("Add trade", systemImage: "plus") }
+                    .font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
+            }
+
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                tradingMetric("NET P&L", measuredTrades.isEmpty ? "—" : money(netTotal))
+                tradingMetric("PROFIT FACTOR", profitFactor)
+                tradingMetric("MEASURED WIN RATE", measuredWinRate)
+                tradingMetric("AVG. NET / TRADE", measuredTrades.isEmpty ? "—" : money(netTotal / Double(measuredTrades.count)))
+            }
+            Text("Analytics use entries with a numeric P&L. Older journal entries remain saved and are excluded until you add a P&L value.")
+                .font(.caption).foregroundStyle(LifePalette.muted)
+
+            if !measuredTrades.isEmpty {
+                HStack(spacing: 10) {
+                    tradingMetric("AVG. WIN", winningTrades.isEmpty ? "—" : money(grossWins / Double(winningTrades.count)))
+                    tradingMetric("AVG. LOSS", losingTrades.isEmpty ? "—" : money(-grossLosses / Double(losingTrades.count)))
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("SETUP PERFORMANCE").font(.caption.weight(.semibold)).tracking(1.3).foregroundStyle(LifePalette.bronze)
+                    ForEach(setupSummaries, id: \.name) { item in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(item.name).font(.subheadline.weight(.semibold)).foregroundStyle(LifePalette.cream)
+                                Text("\(item.count) measured trade\(item.count == 1 ? "" : "s")").font(.caption).foregroundStyle(LifePalette.muted)
+                            }
+                            Spacer()
+                            Text(money(item.net)).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(item.net >= 0 ? LifePalette.bronze : LifePalette.rose)
+                        }
+                    }
+                }.padding(16).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 15))
+            }
+
+            HStack {
+                Text("TRADE HISTORY").font(.caption.weight(.semibold)).tracking(1.3).foregroundStyle(LifePalette.bronze)
+                Spacer()
+                Text("\(filteredRecords.count) entries").font(.caption).foregroundStyle(LifePalette.muted)
+            }
+            TextField("Search setup, instrument, notes…", text: $searchText)
+                .textFieldStyle(.roundedBorder)
+            Picker("Instrument filter", selection: $selectedInstrument) {
+                ForEach(["All", "MNQ", "MES", "MGC", "MYM", "Other"], id: \.self) { Text($0) }
+            }.pickerStyle(.segmented).tint(LifePalette.bronze)
+
+            if filteredRecords.isEmpty {
+                Text(records.isEmpty ? "Your first trade review starts here. Record the setup and the lesson—not just the result." : "No trades match these filters.")
+                    .font(.subheadline).foregroundStyle(LifePalette.muted).padding(20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+            }
+            ForEach(filteredRecords) { record in
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack {
+                        Text(record.instrument).font(.headline).foregroundStyle(LifePalette.cream)
+                        Text("· \(record.setup)").font(.subheadline).foregroundStyle(LifePalette.muted)
+                        Spacer()
+                        Text(record.result.uppercased()).font(.caption2.weight(.bold))
+                            .foregroundStyle(record.result == "Win" ? LifePalette.bronze : record.result == "Loss" ? LifePalette.rose : LifePalette.muted)
+                    }
+                    HStack {
+                        Text(record.date.formatted(date: .abbreviated, time: .omitted))
+                        if let quantity = record.quantity { Text("· \(quantity) contract\(quantity == 1 ? "" : "s")") }
+                        if let followedPlan = record.followedPlan { Text("· Plan: \(followedPlan ? "Yes" : "No")") }
+                    }.font(.caption).foregroundStyle(LifePalette.muted)
+                    if let pnl = record.pnl {
+                        HStack(spacing: 12) {
+                            Label("Gross \(money(pnl))", systemImage: "chart.line.uptrend.xyaxis")
+                            if let fees = record.fees, fees > 0 { Text("Fees \(money(fees))") }
+                            if let net = record.netPnL {
+                                Text("Net \(money(net))").fontWeight(.semibold)
+                                    .foregroundStyle(net >= 0 ? LifePalette.bronze : LifePalette.rose)
+                            }
+                        }.font(.caption)
+                    } else {
+                        Text("Add a numeric P&L when reviewing this trade to include it in analytics.")
+                            .font(.caption).foregroundStyle(LifePalette.muted)
+                    }
+                    if !record.notes.isEmpty { Text(record.notes).font(.subheadline).foregroundStyle(LifePalette.cream) }
+                    HStack {
+                        Spacer()
+                        Button(role: .destructive) { records.removeAll { $0.id == record.id }; saveJournal() } label: {
+                            Label("Delete", systemImage: "trash").font(.caption)
+                        }
+                    }
+                }.padding(16).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 15))
+            }
+            Text("Journal entries stay on this iPad. This screen does not place trades or connect to a broker.")
+                .font(.caption).foregroundStyle(LifePalette.muted)
+        }
+    }
+
     private func tradingMetric(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(value).font(.system(size: 25, design: .serif)).foregroundStyle(LifePalette.cream)
+            Text(value).font(.system(size: 23, design: .serif)).foregroundStyle(LifePalette.cream).lineLimit(1).minimumScaleFactor(0.7)
             Text(title).font(.caption2.weight(.semibold)).tracking(0.7).foregroundStyle(LifePalette.muted)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
             .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+private struct NativeTradingEducationEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var url = ""
+    @State private var topic = "Strategy"
+    @State private var notes = ""
+    @State private var validationMessage: String?
+    let onSave: (NativeTradingEducationItem) -> Void
+
+    private var normalizedURL: URL? {
+        guard let parsed = URL(string: url.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let host = parsed.host?.lowercased(),
+              ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtu.be"].contains(host),
+              parsed.scheme == "https" || parsed.scheme == "http" else { return nil }
+        return parsed
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Video details") {
+                    TextField("Video title", text: $title)
+                    TextField("Paste YouTube URL", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Picker("Topic", selection: $topic) {
+                        ForEach(["Strategy", "Supply & Demand", "ICC", "Risk Management", "Psychology", "Market Analysis", "Other"], id: \.self) { Text($0) }
+                    }
+                    TextField("Study notes (optional)", text: $notes, axis: .vertical).lineLimit(3...6)
+                }
+                if let validationMessage {
+                    Section { Text(validationMessage).font(.footnote).foregroundStyle(.red) }
+                }
+            }
+            .navigationTitle("Save YouTube video").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !cleanTitle.isEmpty, let validURL = normalizedURL else {
+                            validationMessage = "Enter a title and a valid YouTube link."
+                            return
+                        }
+                        onSave(NativeTradingEducationItem(title: cleanTitle, url: validURL.absoluteString, topic: topic, notes: notes.trimmingCharacters(in: .whitespacesAndNewlines)))
+                        dismiss()
+                    }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || normalizedURL == nil)
+                }
+            }
+        }.preferredColorScheme(.dark)
     }
 }
 
@@ -1189,32 +1950,89 @@ private struct NativeTradingEditor: View {
     @State private var instrument = "MNQ"
     @State private var setup = "Supply & Demand"
     @State private var result = "Win"
+    @State private var pnl = ""
+    @State private var fees = ""
+    @State private var quantity = "1"
+    @State private var followedPlan = true
     @State private var notes = ""
+    @State private var reviewNotes = ""
+    @State private var mistake = ""
+    @State private var checklist = Set<String>()
+    @State private var screenshots: [String] = []
+    @State private var showingScreenshotImporter = false
+    @State private var importError: String?
     let onSave: (NativeTradingRecord) -> Void
+    private let checklistItems = ["4H trend bias identified", "1H confirmation present", "15M entry trigger confirmed", "Risk and stop defined", "A+ setup only"]
+    private var parsedPnL: Double? { Double(pnl.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: "")) }
+    private var parsedFees: Double? { fees.isEmpty ? nil : Double(fees.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    private var parsedQuantity: Int? { Int(quantity) }
+    private var canSave: Bool { (pnl.isEmpty || parsedPnL != nil) && (fees.isEmpty || (parsedFees != nil && (parsedFees ?? -1) >= 0)) && parsedQuantity != nil && (parsedQuantity ?? 0) > 0 }
+
     var body: some View {
         NavigationStack {
             Form {
-                DatePicker("Trade date", selection: $date, displayedComponents: .date)
-                Picker("Instrument", selection: $instrument) {
-                    ForEach(["MNQ", "MES", "MGC", "MYM", "Other"], id: \.self) { Text($0) }
+                Section("Trade details") {
+                    DatePicker("Trade date", selection: $date, displayedComponents: .date)
+                    Picker("Instrument", selection: $instrument) { ForEach(["MNQ", "MES", "MGC", "MYM", "Other"], id: \.self) { Text($0) } }
+                    Picker("Setup", selection: $setup) { ForEach(["Supply & Demand", "ICC", "Breakout", "Reversal", "Other"], id: \.self) { Text($0) } }
+                    Picker("Outcome", selection: $result) { ForEach(["Win", "Loss", "Break-even"], id: \.self) { Text($0) } }
+                    TextField("Contracts", text: $quantity).keyboardType(.numberPad)
                 }
-                Picker("Setup", selection: $setup) {
-                    ForEach(["Supply & Demand", "ICC", "Breakout", "Reversal", "Other"], id: \.self) { Text($0) }
+                Section("Pre-trade checklist") {
+                    ForEach(checklistItems, id: \.self) { item in
+                        Toggle(item, isOn: Binding(get: { checklist.contains(item) }, set: { checked in if checked { checklist.insert(item) } else { checklist.remove(item) } }))
+                    }
                 }
-                Picker("Outcome", selection: $result) {
-                    ForEach(["Win", "Loss", "Break-even"], id: \.self) { Text($0) }
+                Section("Trade results") {
+                    TextField("Gross P&L (e.g. 125.50)", text: $pnl).keyboardType(.decimalPad)
+                    TextField("Fees / commissions (optional)", text: $fees).keyboardType(.decimalPad)
+                    Text("Enter gross P&L as a positive or negative amount. Net P&L is calculated after fees.").font(.caption).foregroundStyle(.secondary)
                 }
-                TextField("Execution notes and lesson", text: $notes, axis: .vertical).lineLimit(4...8)
-            }.navigationTitle("New journal entry").toolbar {
+                Section("Screenshots") {
+                    Button { showingScreenshotImporter = true } label: { Label("Attach chart screenshots", systemImage: "photo.badge.plus") }
+                    Text("\(screenshots.count) of 6 screenshots attached").font(.caption).foregroundStyle(.secondary)
+                    ForEach(Array(screenshots.enumerated()), id: \.offset) { index, encoded in
+                        if let data = Data(base64Encoded: encoded), let image = UIImage(data: data) {
+                            HStack {
+                                Image(uiImage: image).resizable().scaledToFill().frame(width: 72, height: 54).clipped().clipShape(RoundedRectangle(cornerRadius: 7))
+                                Text("Chart screenshot \(index + 1)").font(.caption)
+                                Spacer()
+                                Button(role: .destructive) { screenshots.remove(at: index) } label: { Image(systemName: "trash") }
+                            }
+                        }
+                    }
+                }
+                Section("Execution review") {
+                    Toggle("Followed my trading plan", isOn: $followedPlan)
+                    TextField("What went well? What would you change?", text: $reviewNotes, axis: .vertical).lineLimit(3...6)
+                    TextField("Mistake or key lesson (optional)", text: $mistake, axis: .vertical).lineLimit(2...4)
+                    TextField("Additional execution notes", text: $notes, axis: .vertical).lineLimit(3...6)
+                }
+                if let importError { Section { Text(importError).font(.footnote).foregroundStyle(.red) } }
+            }
+            .navigationTitle("New journal entry")
+            .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        onSave(NativeTradingRecord(date: date, instrument: instrument, setup: setup, result: result, notes: notes))
+                        onSave(NativeTradingRecord(date: date, instrument: instrument, setup: setup, result: result, notes: notes, pnl: parsedPnL, fees: parsedFees, quantity: parsedQuantity, followedPlan: followedPlan, screenshotData: screenshots, reviewNotes: reviewNotes, mistake: mistake, checklistCompleted: Array(checklist)))
                         dismiss()
-                    }
+                    }.disabled(!canSave)
                 }
             }
-        }.preferredColorScheme(.dark)
+        }
+        .fileImporter(isPresented: $showingScreenshotImporter, allowedContentTypes: [.image], allowsMultipleSelection: true) { result in
+            do {
+                for url in try result.get() {
+                    let accessed = url.startAccessingSecurityScopedResource()
+                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    let data = try Data(contentsOf: url)
+                    guard data.count <= 8 * 1024 * 1024, UIImage(data: data) != nil else { importError = "Each screenshot must be a valid image under 8 MB."; continue }
+                    if screenshots.count < 6 { screenshots.append(data.base64EncodedString()) }
+                }
+            } catch { importError = "The selected screenshots could not be imported." }
+        }
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -1718,10 +2536,36 @@ private final class YahooVirgoHoroscopeModel: ObservableObject {
     }
 }
 
+private struct DailyVirgoHoroscopeWebView: UIViewRepresentable {
+    let reloadToken: Int
+    private let sourceURL = URL(string: "https://www.astrology.com/horoscope/daily/virgo.html")!
+
+    func makeUIView(context: Context) -> WKWebView {
+        let view = WKWebView(frame: .zero)
+        view.backgroundColor = UIColor(red: 0.055, green: 0.047, blue: 0.060, alpha: 1)
+        view.isOpaque = false
+        view.scrollView.backgroundColor = view.backgroundColor
+        view.scrollView.contentInsetAdjustmentBehavior = .never
+        view.load(URLRequest(url: sourceURL, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 25))
+        return view
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {
+        if view.url == nil || context.coordinator.lastReloadToken != reloadToken {
+            context.coordinator.lastReloadToken = reloadToken
+            view.load(URLRequest(url: sourceURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25))
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    final class Coordinator { var lastReloadToken = 0 }
+}
+
 private struct NativeMysticalView: View {
     @State private var journal = UserDefaults.standard.string(forKey: "native.mystical.journal.v1") ?? ""
     @State private var selectedCard = UserDefaults.standard.string(forKey: "native.mystical.card.v1") ?? ""
     @StateObject private var horoscope = YahooVirgoHoroscopeModel()
+    @State private var dailyHoroscopeReloadToken = 0
     private let cards = [
         ("The Star", "Renewal, hope and trust in the path ahead."),
         ("The Empress", "Nurture what you are growing. Give creativity room."),
@@ -1736,6 +2580,32 @@ private struct NativeMysticalView: View {
             VStack(alignment: .leading, spacing: 20) {
                 Text("MY LIFE OS  /  TAROT & HOROSCOPE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
                 Text("A moment for reflection.").font(.system(size: 36, design: .serif)).foregroundStyle(LifePalette.cream)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Label("VIRGO · DAILY HOROSCOPE", systemImage: "sun.max.fill")
+                            .font(.caption.weight(.semibold)).tracking(1.1).foregroundStyle(LifePalette.bronze)
+                        Spacer()
+                        Button { dailyHoroscopeReloadToken += 1 } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        .accessibilityLabel("Refresh daily Virgo horoscope")
+                    }
+                    Text("Today's reading from Astrology.com")
+                        .font(.system(.title2, design: .serif)).foregroundStyle(LifePalette.cream)
+                    DailyVirgoHoroscopeWebView(reloadToken: dailyHoroscopeReloadToken)
+                        .frame(height: 620)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    HStack {
+                        Text("Original horoscope content · Astrology.com")
+                            .font(.caption).foregroundStyle(LifePalette.muted)
+                        Spacer()
+                        Link("Open source", destination: URL(string: "https://www.astrology.com/horoscope/daily/virgo.html")!)
+                            .font(.caption.weight(.semibold)).tint(LifePalette.bronze)
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Label("VIRGO · MONTHLY HOROSCOPE", systemImage: "sparkles")
@@ -1818,19 +2688,29 @@ private final class TodayWeatherModel: NSObject, ObservableObject, CLLocationMan
         @unknown default: status = "Location permission is unavailable."
         }
     }
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        if manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse {
-            manager.requestLocation()
-        } else if manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted {
-            status = "Location is off. Enable it in iPad Settings to see local weather."
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let authorizationStatus = manager.authorizationStatus
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if authorizationStatus == .authorizedAlways || authorizationStatus == .authorizedWhenInUse {
+                self.manager.requestLocation()
+            } else if authorizationStatus == .denied || authorizationStatus == .restricted {
+                self.status = "Location is off. Enable it in iPad Settings to see local weather."
+            }
         }
     }
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        status = "Could not determine your location. Check location permission and try again."
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor [weak self] in
+            self?.status = "Could not determine your location. Check location permission and try again."
+        }
     }
-    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
-        Task { await load(latitude: location.coordinate.latitude, longitude: location.coordinate.longitude) }
+        let latitude = location.coordinate.latitude
+        let longitude = location.coordinate.longitude
+        Task { @MainActor [weak self] in
+            await self?.load(latitude: latitude, longitude: longitude)
+        }
     }
     func load(latitude: Double, longitude: Double) async {
         isLoading = true
@@ -2536,13 +3416,91 @@ private struct NativePlannerRoutineEditor: View {
 }
 
 
+@MainActor
+private final class FitnessHealthKitSync: ObservableObject {
+    @Published var status = "Not connected"
+    @Published var isSyncing = false
+    @Published var lastSynced: Date? = UserDefaults.standard.object(forKey: "native.fitness.healthkit.lastSync") as? Date
+    private let store = HKHealthStore()
+    var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
+
+    func sync(existing: [FitnessRun], completion: @escaping ([FitnessRun]) -> Void) {
+        guard isAvailable,
+              let distance = HKObjectType.quantityType(forIdentifier: .distanceWalkingRunning),
+              let energy = HKObjectType.quantityType(forIdentifier: .activeEnergyBurned),
+              let heartRate = HKObjectType.quantityType(forIdentifier: .heartRate) else {
+            status = "Health data is unavailable on this device."; return
+        }
+        isSyncing = true
+        status = "Requesting Apple Health access…"
+        store.requestAuthorization(toShare: [], read: [HKObjectType.workoutType(), distance, energy, heartRate]) { [weak self] success, error in
+            Task { @MainActor in
+                guard let self else { return }
+                guard success else { self.isSyncing = false; self.status = error?.localizedDescription ?? "Access was not granted."; return }
+                let predicate = NSCompoundPredicate(orPredicateWithSubpredicates: [
+                    HKQuery.predicateForWorkouts(with: .running),
+                    HKQuery.predicateForWorkouts(with: .walking)
+                ])
+                let query = HKSampleQuery(sampleType: .workoutType(), predicate: predicate, limit: HKObjectQueryNoLimit,
+                    sortDescriptors: [NSSortDescriptor(key: HKSampleSortIdentifierStartDate, ascending: false)]) { _, samples, queryError in
+                    Task { @MainActor in
+                        defer { self.isSyncing = false }
+                        guard let workouts = samples as? [HKWorkout], queryError == nil else {
+                            self.status = queryError?.localizedDescription ?? "Could not read workouts."; return
+                        }
+                        var merged = existing
+                        var added = 0
+                        for workout in workouts {
+                            let identifier = workout.uuid.uuidString
+                            guard !merged.contains(where: { $0.healthKitWorkoutID == identifier }),
+                                  let meters = workout.totalDistance?.doubleValue(for: .meter()), meters > 0 else { continue }
+                            let miles = meters / 1609.344
+                            let minutes = max(1, Int((workout.duration / 60).rounded()))
+                            let source = workout.sourceRevision.source.name
+                            let label = source.localizedCaseInsensitiveContains("Nike") ? "Nike Run Club" : source
+                            let kcal = workout.totalEnergyBurned?.doubleValue(for: .kilocalorie()) ?? 0
+                            merged.append(FitnessRun(date: workout.startDate, distance: miles, durationMinutes: minutes,
+                                notes: "Apple Health · \(label)", healthKitWorkoutID: identifier, sourceName: label, activeEnergyKcal: kcal))
+                            added += 1
+                        }
+                        completion(merged.sorted { $0.date > $1.date })
+                        self.lastSynced = .now
+                        UserDefaults.standard.set(Date.now, forKey: "native.fitness.healthkit.lastSync")
+                        self.status = added == 0 ? "Up to date · no new workouts" : "Synced \(added) new workout(s)"
+                    }
+                }
+                self.store.execute(query)
+            }
+        }
+    }
+}
+
 private struct FitnessRun: Identifiable, Codable, Equatable {
     var id: UUID = UUID()
     var date: Date
     var distance: Double
     var durationMinutes: Int
     var notes: String
+    var healthKitWorkoutID: String? = nil
+    var sourceName: String = "Manual"
+    var activeEnergyKcal: Double = 0
     var pace: Double { distance > 0 ? Double(durationMinutes) / distance : 0 }
+    enum CodingKeys: String, CodingKey { case id, date, distance, durationMinutes, notes, healthKitWorkoutID, sourceName, activeEnergyKcal }
+    init(id: UUID = UUID(), date: Date, distance: Double, durationMinutes: Int, notes: String, healthKitWorkoutID: String? = nil, sourceName: String = "Manual", activeEnergyKcal: Double = 0) {
+        self.id = id; self.date = date; self.distance = distance; self.durationMinutes = durationMinutes; self.notes = notes
+        self.healthKitWorkoutID = healthKitWorkoutID; self.sourceName = sourceName; self.activeEnergyKcal = activeEnergyKcal
+    }
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        date = try values.decode(Date.self, forKey: .date)
+        distance = try values.decode(Double.self, forKey: .distance)
+        durationMinutes = try values.decode(Int.self, forKey: .durationMinutes)
+        notes = try values.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        healthKitWorkoutID = try values.decodeIfPresent(String.self, forKey: .healthKitWorkoutID)
+        sourceName = try values.decodeIfPresent(String.self, forKey: .sourceName) ?? "Manual"
+        activeEnergyKcal = try values.decodeIfPresent(Double.self, forKey: .activeEnergyKcal) ?? 0
+    }
 }
 
 private struct FitnessPlanItem: Identifiable, Codable, Equatable {
@@ -2561,6 +3519,7 @@ private struct NativeHealthFitnessView: View {
     @State private var showingRunEditor = false
     @State private var showingPlanEditor = false
     @State private var showingRaceEditor = false
+    @StateObject private var healthSync = FitnessHealthKitSync()
 
     private static func load<T: Decodable>(_ key: String) -> T where T: ExpressibleByArrayLiteral {
         guard let data = UserDefaults.standard.data(forKey: key),
@@ -2622,6 +3581,35 @@ private struct NativeHealthFitnessView: View {
                     Spacer()
                     Button { showingRunEditor = true } label: { Label("Log a run", systemImage: "plus") }.font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
                 }
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Label("APPLE HEALTH SYNC", systemImage: "heart.fill").font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(LifePalette.rose)
+                        Spacer()
+                        if healthSync.isSyncing { ProgressView().tint(LifePalette.rose) }
+                    }
+                    Text(healthSync.status).font(.subheadline).foregroundStyle(LifePalette.cream)
+                    if let last = healthSync.lastSynced {
+                        Text("Last synced \(last.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(LifePalette.muted)
+                    }
+                    Button {
+                        healthSync.sync(existing: runs) { updated in
+                            runs = updated
+                            persist(runs, key: "native.fitness.runs.v1")
+                        }
+                    } label: {
+                        Label(healthSync.isSyncing ? "Syncing…" : "Connect & sync runs", systemImage: "arrow.triangle.2.circlepath").frame(maxWidth: .infinity)
+                    }.buttonStyle(.borderedProminent).tint(LifePalette.rose).disabled(healthSync.isSyncing || !healthSync.isAvailable)
+                    Text("Read-only access. My Life OS never writes workouts to Apple Health.").font(.caption2).foregroundStyle(LifePalette.muted)
+                }.padding(16).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 15))
+                if runs.count > 1 {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label("PACE TREND", systemImage: "chart.line.uptrend.xyaxis").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+                        Chart(runs.sorted { $0.date < $1.date }.suffix(12)) { run in
+                            LineMark(x: .value("Date", run.date), y: .value("Pace", run.pace)).foregroundStyle(LifePalette.rose.gradient).interpolationMethod(.catmullRom)
+                            PointMark(x: .value("Date", run.date), y: .value("Pace", run.pace)).foregroundStyle(LifePalette.bronze)
+                        }.chartYScale(domain: .automatic(includesZero: false)).frame(height: 170)
+                    }.padding(16).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 15))
+                }
                 if runs.isEmpty {
                     emptyFitnessCard("Your running story starts here.", detail: "Log a run to build your mileage history and track your pace.")
                 } else {
@@ -2642,6 +3630,10 @@ private struct NativeHealthFitnessView: View {
                                 Spacer()
                                 Text(paceText(run.pace)).font(.subheadline).foregroundStyle(LifePalette.muted)
                                 Text("\(run.durationMinutes) min").font(.subheadline).foregroundStyle(LifePalette.cream)
+                            }
+                            HStack(spacing: 6) {
+                                Text(run.sourceName).font(.caption2.weight(.semibold)).foregroundStyle(run.sourceName.localizedCaseInsensitiveContains("Nike") ? LifePalette.rose : LifePalette.muted)
+                                if run.activeEnergyKcal > 0 { Text("· \(Int(run.activeEnergyKcal.rounded())) kcal").font(.caption2).foregroundStyle(LifePalette.muted) }
                             }
                             if !run.notes.isEmpty { Text(run.notes).font(.caption).foregroundStyle(LifePalette.muted) }
                         }.padding(16).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
