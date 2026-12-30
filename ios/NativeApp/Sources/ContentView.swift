@@ -4,7 +4,7 @@ import UIKit
 import CoreLocation
 import UniformTypeIdentifiers
 
-private enum LifePalette {
+enum LifePalette {
     static let ink = Color(red: 0.055, green: 0.047, blue: 0.050)
     static let panel = Color(red: 0.105, green: 0.087, blue: 0.086)
     static let panelRaised = Color(red: 0.145, green: 0.116, blue: 0.112)
