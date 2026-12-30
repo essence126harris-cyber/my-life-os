@@ -26,6 +26,7 @@ struct NativeRecipesView: View {
  @AppStorage("my-life-os.native.recipes.saved.v1") private var savedJSON="[]"
  @AppStorage("my-life-os.native.recipes.meals.v1") private var mealsJSON="[]"
  @AppStorage("native.groceries.list.v1") private var groceriesJSON="[]"
+ @AppStorage("native.kroger.pendingIngredientBatch.v1") private var pendingKrogerIngredientsJSON="[]"
  @State private var search=""
  @State private var cuisine="All"
  @State private var category="All"
@@ -123,6 +124,7 @@ struct NativeRecipesView: View {
    }
   }
   groceriesJSON = encode(updated)
+  pendingKrogerIngredientsJSON = encode(recipe.ingredients)
  }
  private func addMeal(_ r:NativeRecipe){let f=DateFormatter();f.dateFormat="yyyy-MM-dd";let day=f.string(from:date);var v=meals;v.removeAll{$0.date==day && $0.slot==slot};v.append(PlannedRecipe(recipeID:r.id,name:r.name,date:day,slot:slot));mealsJSON=encode(v)}
  private func removeMeal(_ m:PlannedRecipe){mealsJSON=encode(meals.filter{$0.id != m.id})}
@@ -180,6 +182,7 @@ struct NativeRecipesView: View {
 struct NativeWeeklyMealPlannerView: View {
  @AppStorage("my-life-os.native.recipes.meals.v1") private var mealsJSON = "[]"
  @AppStorage("native.groceries.list.v1") private var groceriesJSON = "[]"
+ @AppStorage("native.kroger.pendingIngredientBatch.v1") private var pendingKrogerIngredientsJSON = "[]"
  @State private var weekAnchor = Calendar.current.startOfDay(for: .now)
  @State private var selectedDate = Calendar.current.startOfDay(for: .now)
  @State private var selectedSlot = "Dinner"
