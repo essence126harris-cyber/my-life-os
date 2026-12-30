@@ -3,3 +3,6 @@ verify_jwt = false
 
 [functions.kroger-oauth]
 verify_jwt = false
+
+[functions.plaid-integration]
+verify_jwt = false
