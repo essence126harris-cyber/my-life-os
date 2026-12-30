@@ -1,5 +1,6 @@
 import MyLifeOSNative
 import SwiftUI
+import UIKit
 import CoreLocation
 import UniformTypeIdentifiers
 
@@ -1217,6 +1218,18 @@ private struct NativeTradingEditor: View {
     }
 }
 
+private struct NativeVisionBoardItem: Identifiable, Codable {
+    var id = UUID()
+    var board: String
+    var text: String
+    var imageData: String?
+    var x: Double
+    var y: Double
+    var width: Double
+    var height: Double
+    var rotation: Double
+}
+
 private struct NativePersonalGoal: Identifiable, Codable {
     var id = UUID()
     var title: String
@@ -1225,36 +1238,133 @@ private struct NativePersonalGoal: Identifiable, Codable {
 }
 
 private struct NativePersonalView: View {
-    @State private var goals: [NativePersonalGoal] = Self.load()
-    @State private var title = ""
-    @State private var detail = ""
-    private static let key = "native.personal.goals.v1"
-    private static func load() -> [NativePersonalGoal] {
-        guard let data = UserDefaults.standard.data(forKey: key),
+    @State private var goals: [NativePersonalGoal] = Self.loadGoals()
+    @State private var items: [NativeVisionBoardItem] = Self.loadBoard()
+    @State private var boardNames = ["2027 Vision", "Home", "Travel", "Career", "Money"]
+    @State private var selectedBoard = "2027 Vision"
+    @State private var goalTitle = ""
+    @State private var goalDetail = ""
+    @State private var newNote = ""
+    @State private var showingNoteEditor = false
+    @State private var showingImageImporter = false
+    @State private var selectedItemID: UUID?
+    @State private var importError: String?
+    private static let goalKey = "native.personal.goals.v1"
+    private static let boardKey = "native.personal.visionBoard.v1"
+    private var boardItems: [NativeVisionBoardItem] { items.filter { $0.board == selectedBoard } }
+
+    private static func loadGoals() -> [NativePersonalGoal] {
+        guard let data = UserDefaults.standard.data(forKey: goalKey),
               let value = try? JSONDecoder().decode([NativePersonalGoal].self, from: data) else { return [] }
         return value
     }
-    private func save() {
-        if let data = try? JSONEncoder().encode(goals) { UserDefaults.standard.set(data, forKey: Self.key) }
+    private static func loadBoard() -> [NativeVisionBoardItem] {
+        guard let data = UserDefaults.standard.data(forKey: boardKey),
+              let value = try? JSONDecoder().decode([NativeVisionBoardItem].self, from: data) else { return [] }
+        return value
     }
+    private func saveGoals() {
+        if let data = try? JSONEncoder().encode(goals) { UserDefaults.standard.set(data, forKey: Self.goalKey) }
+    }
+    private func saveBoard() {
+        if let data = try? JSONEncoder().encode(items) { UserDefaults.standard.set(data, forKey: Self.boardKey) }
+    }
+    private func addNote() {
+        let clean = newNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        items.append(NativeVisionBoardItem(board: selectedBoard, text: clean, imageData: nil, x: 190, y: 190, width: 220, height: 130, rotation: 0))
+        newNote = ""
+        saveBoard()
+    }
+    private func addImage(_ data: Data) {
+        guard data.count <= 12 * 1024 * 1024, let image = UIImage(data: data) else {
+            importError = "That image could not be opened. Choose a JPG, PNG, or HEIC image under 12 MB."
+            return
+        }
+        let ratio = Double(image.size.width / max(image.size.height, 1))
+        let width = min(230.0, max(120.0, 160.0 * ratio))
+        items.append(NativeVisionBoardItem(board: selectedBoard, text: "", imageData: data.base64EncodedString(), x: 190, y: 190, width: width, height: 170, rotation: 0))
+        saveBoard()
+    }
+    private func update(_ item: NativeVisionBoardItem) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[index] = item
+        saveBoard()
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Text("MY LIFE OS  /  PERSONAL").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
                 Text("A life that feels like yours.").font(.system(size: 35, design: .serif)).foregroundStyle(LifePalette.cream)
-                Text("Keep meaningful goals and the next small steps in one quiet place.").font(.subheadline).foregroundStyle(LifePalette.muted)
+                Text("Collect the places, feelings, and milestones you’re making room for.").font(.subheadline).foregroundStyle(LifePalette.muted)
+
+                VStack(alignment: .leading, spacing: 13) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("YOUR VISION STUDIO").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+                            Text(selectedBoard).font(.system(size: 27, design: .serif)).foregroundStyle(LifePalette.cream)
+                        }
+                        Spacer()
+                        Menu {
+                            ForEach(boardNames, id: \.self) { name in
+                                Button(name) { selectedBoard = name; selectedItemID = nil }
+                            }
+                        } label: {
+                            Label("Boards", systemImage: "square.grid.2x2").font(.subheadline.weight(.semibold))
+                        }.tint(LifePalette.bronze)
+                    }
+                    HStack(spacing: 9) {
+                        Button { showingImageImporter = true } label: { Label("Add photo", systemImage: "photo") }
+                        Button { showingNoteEditor = true } label: { Label("Add note", systemImage: "text.quote") }
+                        Menu {
+                            ForEach(["Dream big.", "The life I’m building.", "Soft life, strong boundaries.", "Consistency over perfection."], id: \.self) { phrase in
+                                Button(phrase) {
+                                    items.append(NativeVisionBoardItem(board: selectedBoard, text: phrase, imageData: nil, x: 190, y: 190, width: 220, height: 110, rotation: 0))
+                                    saveBoard()
+                                }
+                            }
+                        } label: { Label("Affirmation", systemImage: "sparkles") }
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(LifePalette.bronze)
+
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 18).fill(Color(red: 0.13, green: 0.105, blue: 0.105))
+                        RoundedRectangle(cornerRadius: 18).stroke(LifePalette.bronze.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
+                        if boardItems.isEmpty {
+                            VStack(spacing: 10) {
+                                Image(systemName: "photo.on.rectangle.angled").font(.system(size: 34)).foregroundStyle(LifePalette.bronze.opacity(0.8))
+                                Text("Start collecting your vision").font(.system(.title3, design: .serif)).foregroundStyle(LifePalette.cream)
+                                Text("Add photos and notes, then move them around to make your own collage.")
+                                    .font(.caption).multilineTextAlignment(.center).foregroundStyle(LifePalette.muted)
+                            }.padding(25)
+                        }
+                        ForEach(boardItems) { item in
+                            visionItem(item)
+                        }
+                    }
+                    .frame(height: 590)
+                    .clipped()
+                    Text("Touch and drag items to arrange your collage. Select an item to resize, rotate, or remove it.")
+                        .font(.caption).foregroundStyle(LifePalette.muted)
+                }
+                .padding(16)
+                .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+
                 VStack(alignment: .leading, spacing: 12) {
                     Text("ADD A PERSONAL GOAL").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
-                    TextField("What are you working toward?", text: $title)
-                    TextField("Why it matters or your next step", text: $detail, axis: .vertical).lineLimit(2...4)
+                    TextField("What are you working toward?", text: $goalTitle)
+                    TextField("Why it matters or your next step", text: $goalDetail, axis: .vertical).lineLimit(2...4)
                     Button {
-                        let clean = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let clean = goalTitle.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !clean.isEmpty else { return }
-                        goals.insert(NativePersonalGoal(title: clean, detail: detail), at: 0)
-                        title = ""; detail = ""; save()
+                        goals.insert(NativePersonalGoal(title: clean, detail: goalDetail), at: 0)
+                        goalTitle = ""; goalDetail = ""; saveGoals()
                     } label: { Label("Save goal", systemImage: "plus.circle.fill") }
-                    .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(goalTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+
                 Text("YOUR PERSONAL GOALS").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
                 if goals.isEmpty {
                     Text("Your goals, intentions and personal projects will live here.")
@@ -1263,7 +1373,7 @@ private struct NativePersonalView: View {
                 }
                 ForEach(goals) { goal in
                     HStack(alignment: .top, spacing: 12) {
-                        Button { if let i = goals.firstIndex(where: { $0.id == goal.id }) { goals[i].isComplete.toggle(); save() } } label: {
+                        Button { if let i = goals.firstIndex(where: { $0.id == goal.id }) { goals[i].isComplete.toggle(); saveGoals() } } label: {
                             Image(systemName: goal.isComplete ? "checkmark.circle.fill" : "circle")
                                 .font(.title2).foregroundStyle(LifePalette.bronze)
                         }.buttonStyle(.plain)
@@ -1272,14 +1382,74 @@ private struct NativePersonalView: View {
                             if !goal.detail.isEmpty { Text(goal.detail).font(.subheadline).foregroundStyle(LifePalette.muted) }
                         }
                         Spacer()
-                        Button(role: .destructive) { goals.removeAll { $0.id == goal.id }; save() } label: { Image(systemName: "trash") }
+                        Button(role: .destructive) { goals.removeAll { $0.id == goal.id }; saveGoals() } label: { Image(systemName: "trash") }
                     }.padding(15).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
                 }
-            }.padding(24).frame(maxWidth: 950, alignment: .leading)
-        }.background(LifePalette.ink).navigationTitle("Personal")
-         .accessibilityIdentifier("personal.goals")
+            }.padding(24).frame(maxWidth: 1050, alignment: .leading)
+        }
+        .background(LifePalette.ink)
+        .navigationTitle("Personal")
+        .fileImporter(isPresented: $showingImageImporter, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
+            do {
+                guard let url = try result.get().first else { return }
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                addImage(try Data(contentsOf: url))
+            } catch { importError = "The selected image could not be imported." }
+        }
+        .sheet(isPresented: $showingNoteEditor) {
+            NavigationStack {
+                Form { Section("Board note") { TextField("Write a thought, goal, or quote", text: $newNote, axis: .vertical).lineLimit(3...7) } }
+                    .navigationTitle("Add to vision board")
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { newNote = ""; showingNoteEditor = false } }
+                        ToolbarItem(placement: .confirmationAction) { Button("Add") { addNote(); showingNoteEditor = false }.disabled(newNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+                    }
+            }.presentationDetents([.medium, .large])
+        }
+        .alert("Vision board", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+            Button("OK", role: .cancel) { importError = nil }
+        } message: { Text(importError ?? "") }
+        .accessibilityIdentifier("personal.visionBoard")
+    }
+
+    @ViewBuilder
+    private func visionItem(_ item: NativeVisionBoardItem) -> some View {
+        let selected = selectedItemID == item.id
+        VStack(spacing: 5) {
+            if let encoded = item.imageData, let data = Data(base64Encoded: encoded), let image = UIImage(data: data) {
+                Image(uiImage: image).resizable().scaledToFill()
+                    .frame(width: item.width, height: item.height).clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            } else {
+                Text(item.text).font(.system(.body, design: .serif).weight(.medium)).multilineTextAlignment(.center)
+                    .foregroundStyle(LifePalette.cream).padding(12)
+                    .frame(width: item.width, height: item.height)
+                    .background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 10))
+            }
+            if selected {
+                HStack(spacing: 12) {
+                    Button { update(NativeVisionBoardItem(id: item.id, board: item.board, text: item.text, imageData: item.imageData, x: item.x, y: item.y, width: max(100, item.width - 20), height: max(90, item.height - 15), rotation: item.rotation)) } label: { Image(systemName: "minus.magnifyingglass") }
+                    Button { update(NativeVisionBoardItem(id: item.id, board: item.board, text: item.text, imageData: item.imageData, x: item.x, y: item.y, width: min(300, item.width + 20), height: min(250, item.height + 15), rotation: item.rotation)) } label: { Image(systemName: "plus.magnifyingglass") }
+                    Button { update(NativeVisionBoardItem(id: item.id, board: item.board, text: item.text, imageData: item.imageData, x: item.x, y: item.y, width: item.width, height: item.height, rotation: item.rotation + 5)) } label: { Image(systemName: "rotate.right") }
+                    Button(role: .destructive) { items.removeAll { $0.id == item.id }; selectedItemID = nil; saveBoard() } label: { Image(systemName: "trash") }
+                }.font(.caption).buttonStyle(.bordered).tint(LifePalette.bronze)
+            }
+        }
+        .padding(5)
+        .background(selected ? LifePalette.bronze.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? LifePalette.bronze : .clear, lineWidth: 1))
+        .rotationEffect(.degrees(item.rotation))
+        .position(x: item.x, y: item.y)
+        .onTapGesture { selectedItemID = item.id }
+        .gesture(DragGesture().onChanged { value in
+            selectedItemID = item.id
+            let moved = NativeVisionBoardItem(id: item.id, board: item.board, text: item.text, imageData: item.imageData, x: min(500, max(100, item.x + value.translation.width)), y: min(540, max(50, item.y + value.translation.height)), width: item.width, height: item.height, rotation: item.rotation)
+            update(moved)
+        })
     }
 }
+
 
 private struct NativeTripPlace: Identifiable, Codable {
     var id = UUID()
