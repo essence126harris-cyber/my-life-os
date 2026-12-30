@@ -96,82 +96,140 @@ private struct ThemeStudioView: View {
     @AppStorage("myLifeOS.appearance") private var appearance = "dark"
     @AppStorage("myLifeOS.customAccent") private var customAccent = "#E69AB8"
     @State private var accentColor = Color(red: 0.90, green: 0.60, blue: 0.73)
-    private let themes: [(String, String, Color, Color)] = [
+
+    private let themes: [(id: String, name: String, background: Color, accent: Color)] = [
         ("darkLuxe", "Dark Luxe", Color(red: 0.08, green: 0.06, blue: 0.09), Color(red: 0.90, green: 0.60, blue: 0.73)),
         ("softLight", "Soft Light", Color(red: 0.95, green: 0.92, blue: 0.87), Color(red: 0.72, green: 0.48, blue: 0.52)),
         ("plumNoir", "Plum Noir", Color(red: 0.075, green: 0.045, blue: 0.095), Color(red: 0.78, green: 0.64, blue: 0.91)),
         ("forest", "Forest", Color(red: 0.035, green: 0.075, blue: 0.060), Color(red: 0.68, green: 0.79, blue: 0.61))
     ]
     private let prints = ["none", "zebra", "leopard", "cheetah", "snakeskin"]
+    private let gridColumns = [GridItem(.flexible()), GridItem(.flexible())]
+
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Make it yours.").font(.system(size: 34, design: .serif)).foregroundStyle(LifePalette.cream)
-                        Text("Choose a palette, a print, and the atmosphere for your workspace.").font(.subheadline).foregroundStyle(LifePalette.muted)
-                    }
-                    Text("COLOR PALETTE").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(LifePalette.muted)
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        ForEach(themes, id: \.0) { item in
-                            Button { theme = item.0 } label: {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    RoundedRectangle(cornerRadius: 12).fill(item.2).frame(height: 68)
-                                        .overlay(alignment: .bottomTrailing) { Circle().fill(item.3).frame(width: 28, height: 28).padding(9) }
-                                    HStack {
-                                        Text(item.1).font(.subheadline.weight(.semibold))
-                                        Spacer()
-                                        if theme == item.0 { Image(systemName: "checkmark.circle.fill").foregroundStyle(item.3) }
-                                    }.foregroundStyle(LifePalette.cream)
-                                }.padding(12).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
-                                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme == item.0 ? LifePalette.bronze : .clear, lineWidth: 2))
-                            }.buttonStyle(.plain)
-                        }
-                    }
-                    Text("ANIMAL PRINT").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(LifePalette.muted)
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                        ForEach(prints, id: \.self) { print in
-                            Button { animalPrint = print } label: {
-                                HStack {
-                                    Text(print == "none" ? "No print" : print.capitalized)
-                                    Spacer()
-                                    if animalPrint == print { Image(systemName: "checkmark.circle.fill") }
-                                }.font(.subheadline.weight(.medium)).foregroundStyle(LifePalette.cream).padding(14).frame(maxWidth: .infinity)
-                                    .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 12))
-                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(animalPrint == print ? LifePalette.bronze : .clear, lineWidth: 1.5))
-                            }.buttonStyle(.plain)
-                        }
-                    }
-                    Text("CUSTOM ACCENT").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(LifePalette.muted)
-                    ColorPicker("Accent color", selection: $accentColor, supportsOpacity: false)
-                        .onChange(of: accentColor) { _, value in customAccent = value.hexString }
-                        .padding(14).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 12))
-                    Text("APPEARANCE").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(LifePalette.muted)
-                    Picker("Appearance", selection: $appearance) {
-                        Text("Dark").tag("dark"); Text("Light").tag("light"); Text("System").tag("system")
-                    }.pickerStyle(.segmented)
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("LIVE PREVIEW").font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(LifePalette.muted)
-                        HStack(spacing: 12) {
-                            Image(systemName: "sparkles").font(.title2).foregroundStyle(LifePalette.bronze)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("A little more you").font(.system(.headline, design: .serif)).foregroundStyle(LifePalette.cream)
-                                Text("Your workspace, your way.").font(.caption).foregroundStyle(LifePalette.muted)
-                            }
-                            Spacer()
-                            Image(systemName: "checkmark").foregroundStyle(LifePalette.bronze)
-                        }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
-                    }
-                }.padding(22)
-            }.background { ZStack { LifePalette.ink.ignoresSafeArea(); ThemePrintOverlay() } }
-                .navigationTitle("Theme Studio").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+                    introSection
+                    paletteSection
+                    printSection
+                    accentSection
+                    appearanceSection
+                    previewSection
+                }
+                .padding(22)
+            }
+            .background { ZStack { LifePalette.ink.ignoresSafeArea(); ThemePrintOverlay() } }
+            .navigationTitle("Theme Studio")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
         .onAppear { accentColor = Color(hex: customAccent) ?? accentColor }
         .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
     }
-}
 
+    private var introSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Make it yours.").font(.system(size: 34, design: .serif)).foregroundStyle(LifePalette.cream)
+            Text("Choose a palette, a print, and the atmosphere for your workspace.").font(.subheadline).foregroundStyle(LifePalette.muted)
+        }
+    }
+
+    private var paletteSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeading("COLOR PALETTE")
+            LazyVGrid(columns: gridColumns, spacing: 12) {
+                ForEach(themes, id: \.id) { item in
+                    Button { theme = item.id } label: {
+                        VStack(alignment: .leading, spacing: 10) {
+                            RoundedRectangle(cornerRadius: 12).fill(item.background).frame(height: 68)
+                                .overlay(alignment: .bottomTrailing) {
+                                    Circle().fill(item.accent).frame(width: 28, height: 28).padding(9)
+                                }
+                            HStack {
+                                Text(item.name).font(.subheadline.weight(.semibold))
+                                Spacer()
+                                if theme == item.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(item.accent) }
+                            }
+                            .foregroundStyle(LifePalette.cream)
+                        }
+                        .padding(12)
+                        .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme == item.id ? LifePalette.bronze : .clear, lineWidth: 2))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var printSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeading("ANIMAL PRINT")
+            LazyVGrid(columns: gridColumns, spacing: 10) {
+                ForEach(prints, id: \.self) { printName in
+                    Button { animalPrint = printName } label: {
+                        HStack {
+                            Text(printName == "none" ? "No print" : printName.capitalized)
+                            Spacer()
+                            if animalPrint == printName { Image(systemName: "checkmark.circle.fill") }
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(LifePalette.cream)
+                        .padding(14)
+                        .frame(maxWidth: .infinity)
+                        .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(animalPrint == printName ? LifePalette.bronze : .clear, lineWidth: 1.5))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private var accentSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeading("CUSTOM ACCENT")
+            ColorPicker("Accent color", selection: $accentColor, supportsOpacity: false)
+                .onChange(of: accentColor) { _, value in customAccent = value.hexString }
+                .padding(14)
+                .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private var appearanceSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeading("APPEARANCE")
+            Picker("Appearance", selection: $appearance) {
+                Text("Dark").tag("dark")
+                Text("Light").tag("light")
+                Text("System").tag("system")
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+
+    private var previewSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeading("LIVE PREVIEW")
+            HStack(spacing: 12) {
+                Image(systemName: "sparkles").font(.title2).foregroundStyle(LifePalette.bronze)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("A little more you").font(.system(.headline, design: .serif)).foregroundStyle(LifePalette.cream)
+                    Text("Your workspace, your way.").font(.caption).foregroundStyle(LifePalette.muted)
+                }
+                Spacer()
+                Image(systemName: "checkmark").foregroundStyle(LifePalette.bronze)
+            }
+            .padding(18)
+            .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+        }
+    }
+
+    private func sectionHeading(_ title: String) -> some View {
+        Text(title).font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(LifePalette.muted)
+    }
+}
 struct ContentView: View {
     @State private var selection: NativeWorkspaceSection? = .overview
     @Namespace private var sidebarSelectionAnimation
@@ -2090,6 +2148,28 @@ private struct NativeTradingEducationEditor: View {
               parsed.scheme == "https" || parsed.scheme == "http" else { return nil }
         return parsed
     }
+    private var canSaveVideo: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && normalizedURL != nil
+    }
+
+    private func saveVideo() {
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanTitle.isEmpty, let validURL = normalizedURL else {
+            validationMessage = "Enter a title and a valid YouTube link."
+            return
+        }
+        let cleanCreator = creator.trimmingCharacters(in: .whitespacesAndNewlines)
+        let item = NativeTradingEducationItem(
+            title: cleanTitle,
+            url: validURL.absoluteString,
+            topic: topic,
+            notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
+            creator: cleanCreator.isEmpty ? nil : cleanCreator
+        )
+        onSave(item)
+        dismiss()
+    }
+
 
     private func fetchYouTubeTitle(_ value: String) {
         guard let videoURL = URL(string: value.trimmingCharacters(in: .whitespacesAndNewlines)), normalizedURL != nil else { return }
@@ -2130,20 +2210,14 @@ private struct NativeTradingEducationEditor: View {
                 }
             }
             .navigationTitle("Save YouTube video").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !cleanTitle.isEmpty, let validURL = normalizedURL else {
-                            validationMessage = "Enter a title and a valid YouTube link."
-                            return
-                        }
-                        onSave(NativeTradingEducationItem(title: cleanTitle, url: validURL.absoluteString, topic: topic, notes: notes.trimmingCharacters(in: .whitespacesAndNewlines), creator: creator.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : creator.trimmingCharacters(in: .whitespacesAndNewlines)))
-                        dismiss()
-                    }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || normalizedURL == nil)
+            .toolbar(content: {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    Button("Save", action: saveVideo).disabled(!canSaveVideo)
                 }
-            }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: { dismiss() })
+                }
+            })
         }.preferredColorScheme(.dark)
     }
 }
