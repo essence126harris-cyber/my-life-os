@@ -7,6 +7,7 @@ import EventKit
 import Charts
 import HealthKit
 import WebKit
+import PhotosUI
 
 enum LifePalette {
     // Dark-luxury foundation with restrained, playful pastel accents.
@@ -371,6 +372,9 @@ private struct TodayView: View {
             ForEach(workspace.calendarEntries.prefix(2)) { entry in
                 Text("\(entry.date.formatted(date: .abbreviated, time: .omitted)) · \(entry.title)")
                     .font(.caption).foregroundStyle(LifePalette.cream)
+            }
+            ForEach(appleCalendarEvents.filter { Calendar.current.isDate($0.start, equalTo: .now, toGranularity: .month) }) { event in
+                HStack(spacing: 7) { Circle().fill(LifePalette.lavender).frame(width: 6, height: 6); Text("\(event.start.formatted(date: .abbreviated, time: .shortened)) · \(event.title)").font(.caption).foregroundStyle(LifePalette.cream) }
             }
             Button { activeEditor = .calendar } label: { Label("Add event", systemImage: "plus") }
                 .font(.caption.weight(.semibold))
@@ -1079,6 +1083,8 @@ private struct NativeMoneyView: View {
     @State private var searchText = ""
     @State private var selectedCategory = "All"
     @State private var selectedMonth = Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now
+    @State private var showingStatementImporter = false
+    @State private var importMessage: String?
 
     private static func load<T: Decodable>(_ type: T.Type, key: String) -> T {
         guard let data = UserDefaults.standard.data(forKey: key),
@@ -1097,12 +1103,12 @@ private struct NativeMoneyView: View {
         UserDefaults.standard.set(data, forKey: "native.money.budgets.v1")
     }
     private var monthBills: [NativeBill] {
-        workspace.bills.filter { Calendar.current.isDate($0.dueDate, equalTo: .now, toGranularity: .month) }
+        workspace.bills.filter { $0.dueDate.map { Calendar.current.isDate($0, equalTo: .now, toGranularity: .month) } ?? false }
     }
     private var monthlyTotal: Decimal { monthBills.reduce(0) { $0 + $1.amount } }
     private var paidTotal: Decimal { monthBills.filter(\.isPaid).reduce(0) { $0 + $1.amount } }
     private var upcomingTotal: Decimal {
-        workspace.bills.filter { !$0.isPaid && $0.dueDate >= Calendar.current.startOfDay(for: .now) }.reduce(0) { $0 + $1.amount }
+        workspace.bills.filter { !$0.isPaid && ($0.dueDate.map { $0 >= Calendar.current.startOfDay(for: .now) } ?? true) }.reduce(0) { $0 + $1.amount }
     }
     private var progress: Double {
         guard workspace.savings.targetAmount > 0 else { return 0 }
@@ -1150,6 +1156,7 @@ private struct NativeMoneyView: View {
                     moneyMetric("SAVINGS BALANCE", value: workspace.savings.savedAmount, symbol: "banknote")
                 }
 
+                VStack(alignment: .leading, spacing: 5) { Text("MAIN JOB TAKE-HOME").font(.caption2.weight(.semibold)).foregroundStyle(LifePalette.muted); Text("$2,000 every two weeks").font(.system(.title3, design: .serif)).foregroundStyle(LifePalette.cream); Text("Payday dates are not set.").font(.caption).foregroundStyle(LifePalette.muted) }.padding(15).frame(maxWidth: .infinity, alignment: .leading).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
                 spendingSection
                 budgetSection
                 transactionSection
@@ -1161,6 +1168,9 @@ private struct NativeMoneyView: View {
             }.padding(22).frame(maxWidth: 1000, alignment: .leading)
         }
         .background(LifePalette.ink)
+        .onAppear(perform: seedDefaultBillsIfNeeded)
+        .fileImporter(isPresented: $showingStatementImporter, allowedContentTypes: [.commaSeparatedText, .plainText], allowsMultipleSelection: false) { result in importStatement(result) }
+        .alert("Bank statement import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) { Button("OK", role: .cancel) { importMessage = nil } } message: { Text(importMessage ?? "") }
         .sheet(isPresented: $showingBillEditor) { NativeBillEditor() }
         .sheet(isPresented: $showingSavingsEditor) { NativeSavingsEditor() }
         .sheet(isPresented: $showingTransactionEditor) {
@@ -1176,6 +1186,28 @@ private struct NativeMoneyView: View {
             }
         }
         .accessibilityIdentifier("money.dashboard")
+    }
+
+    private func seedDefaultBillsIfNeeded() {
+        let marker = "native.money.defaultBills.seeded.v1"
+        guard !UserDefaults.standard.bool(forKey: marker), workspace.bills.isEmpty else { return }
+        let rows: [(String, Decimal, Int?)] = [("Rent",722,25),("Car payment",670,10),("Car insurance",148,nil),("Phone",130,nil),("Wi-Fi",60,nil),("Water",70,nil),("Electric",173,nil),("Student loan",348,nil)]
+        for (name, amount, day) in rows { let date = day.flatMap { Calendar.current.date(from: DateComponents(year: Calendar.current.component(.year, from: .now), month: Calendar.current.component(.month, from: .now), day: $0)) }; workspace.addBill(title: name, amount: amount, dueDate: date) }
+        UserDefaults.standard.set(true, forKey: marker)
+    }
+    private func importStatement(_ result: Result<[URL], Error>) {
+        do {
+            guard let url = try result.get().first else { return }
+            let accessed = url.startAccessingSecurityScopedResource(); defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            let content = try String(contentsOf: url, encoding: .utf8)
+            let rows = content.split(whereSeparator: \\.isNewline).map(String.init)
+            guard let header = rows.first?.lowercased(), header.contains("date"), header.contains("amount"), header.contains("description") || header.contains("memo") else { importMessage = "CSV must include Date, Description (or Memo), and Amount columns."; return }
+            let headers = rows[0].split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \\"")).lowercased() }
+            guard let di = headers.firstIndex(of: "date"), let ti = headers.firstIndex(where: { $0.contains("description") || $0 == "memo" }), let ai = headers.firstIndex(of: "amount") else { importMessage = "Could not identify the required CSV columns."; return }
+            var count = 0
+            for row in rows.dropFirst() { let fields = row.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \\"")) }; guard fields.count > max(di,ti,ai), let amount = Decimal(string: fields[ai].replacingOccurrences(of: "$", with: "").replacingOccurrences(of: ",", with: "")), amount != 0 else { continue }; let fmt = DateFormatter(); fmt.locale = Locale(identifier: "en_US_POSIX"); fmt.dateFormat = "yyyy-MM-dd"; let date = fmt.date(from: fields[di]) ?? { fmt.dateFormat = "M/d/yyyy"; return fmt.date(from: fields[di]) }() ?? .now; let desc = fields[ti]; let lower = desc.lowercased(); let category = ["kroger","grocery","market"].contains(where: lower.contains) ? "Groceries" : ["gas","fuel","shell","exxon"].contains(where: lower.contains) ? "Transportation" : ["rent","mortgage"].contains(where: lower.contains) ? "Housing" : ["electric","water","utility","phone","internet"].contains(where: lower.contains) ? "Utilities" : ["restaurant","cafe","coffee","starbucks"].contains(where: lower.contains) ? "Dining" : "Other"; transactions.append(NativeMoneyTransaction(date: date, title: desc, category: category, amount: abs(amount), notes: "Imported from bank statement")); count += 1 }
+            persistTransactions(); importMessage = "Imported \\(count) transactions. Review categories and amounts; manual entry remains available."
+        } catch { importMessage = "Could not read this file. Export your bank statement as UTF-8 CSV and try again." }
     }
 
     private var spendingSection: some View {
@@ -1273,6 +1305,7 @@ private struct NativeMoneyView: View {
             HStack {
                 Label("TRANSACTIONS", systemImage: "list.bullet.rectangle").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
                 Spacer()
+                Button { showingStatementImporter = true } label: { Label("Import CSV", systemImage: "square.and.arrow.down") }.font(.caption.weight(.semibold)).tint(LifePalette.lavender)
                 Button { showingTransactionEditor = true } label: { Label("Add transaction", systemImage: "plus") }.font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
             }
             TextField("Search transactions", text: $searchText)
@@ -1344,14 +1377,14 @@ private struct NativeMoneyView: View {
             if workspace.bills.isEmpty {
                 emptyMoneyCard("Your bill list starts here.", detail: "Add a bill to track its amount, due date and payment status.")
             } else {
-                ForEach(workspace.bills.sorted { $0.dueDate < $1.dueDate }) { bill in
+                ForEach(workspace.bills.sorted { lhs, rhs in if let a = lhs.dueDate, let b = rhs.dueDate { return a < b }; if lhs.dueDate != nil { return true }; if rhs.dueDate != nil { return false }; return lhs.title < rhs.title }) { bill in
                     HStack(spacing: 12) {
                         Button { workspace.toggleBillPaid(bill) } label: {
                             Image(systemName: bill.isPaid ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(bill.isPaid ? LifePalette.bronze : LifePalette.muted)
                         }.buttonStyle(.plain).accessibilityLabel(bill.isPaid ? "Mark \(bill.title) unpaid" : "Mark \(bill.title) paid")
                         VStack(alignment: .leading, spacing: 4) {
                             Text(bill.title).font(.headline).foregroundStyle(LifePalette.cream)
-                            Text("Due " + bill.dueDate.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(LifePalette.muted)
+                            Text(bill.dueDate.map { "Due " + $0.formatted(date: .abbreviated, time: .omitted) } ?? "Due date not set").font(.caption).foregroundStyle(LifePalette.muted)
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 4) {
@@ -1461,7 +1494,8 @@ private struct NativeBillEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
     @State private var amount = ""
-    @State private var dueDate = Date()
+    @State private var dueDate: Date? = nil
+    @State private var hasDueDate = false
     private var parsedAmount: Decimal? { Decimal(string: amount.replacingOccurrences(of: ",", with: ""), locale: Locale.current) }
     var body: some View {
         NavigationStack {
@@ -1469,13 +1503,14 @@ private struct NativeBillEditor: View {
                 Section("Bill details") {
                     TextField("Bill name", text: $title)
                     TextField("Amount", text: $amount).keyboardType(.decimalPad)
-                    DatePicker("Due date", selection: $dueDate, displayedComponents: .date)
+                    Toggle("Set a due date", isOn: $hasDueDate)
+                    if hasDueDate { DatePicker("Due date", selection: Binding(get: { dueDate ?? .now }, set: { dueDate = $0 }), displayedComponents: .date) }
                 }
             }.navigationTitle("Add bill").toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        if let parsedAmount { workspace.addBill(title: title, amount: parsedAmount, dueDate: dueDate); dismiss() }
+                        if let parsedAmount { workspace.addBill(title: title, amount: parsedAmount, dueDate: hasDueDate ? dueDate : nil); dismiss() }
                     }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || parsedAmount == nil || (parsedAmount ?? -1) < 0)
                 }
             }
@@ -1828,6 +1863,8 @@ private struct NativeTradingEducationEditor: View {
     @State private var topic = "Strategy"
     @State private var notes = ""
     @State private var validationMessage: String?
+    @State private var titleWasEdited = false
+    @State private var isFetchingTitle = false
     let onSave: (NativeTradingEducationItem) -> Void
 
     private var normalizedURL: URL? {
@@ -1838,12 +1875,22 @@ private struct NativeTradingEducationEditor: View {
         return parsed
     }
 
+    private func fetchYouTubeTitle(_ value: String) {
+        guard let videoURL = URL(string: value.trimmingCharacters(in: .whitespacesAndNewlines)), normalizedURL != nil else { return }
+        titleWasEdited = false; isFetchingTitle = true
+        var components = URLComponents(string: "https://www.youtube.com/oembed")!
+        components.queryItems = [URLQueryItem(name: "url", value: videoURL.absoluteString), URLQueryItem(name: "format", value: "json")]
+        guard let endpoint = components.url else { isFetchingTitle = false; return }
+        Task { do { let (data, _) = try await URLSession.shared.data(from: endpoint); let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any]; let fetched = payload?["title"] as? String; await MainActor.run { if !titleWasEdited, let fetched { title = fetched }; isFetchingTitle = false } } catch { await MainActor.run { isFetchingTitle = false; validationMessage = "Could not fetch the title. Enter it manually." } } }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
                 Section("Video details") {
-                    TextField("Video title", text: $title)
-                    TextField("Paste YouTube URL", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("Video title", text: $title).onChange(of: title) { _, _ in titleWasEdited = true }
+                    TextField("Paste YouTube URL", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onChange(of: url) { _, value in fetchYouTubeTitle(value) }
+                    if isFetchingTitle { ProgressView("Fetching video title…") }
                     Picker("Topic", selection: $topic) {
                         ForEach(["Strategy", "Supply & Demand", "ICC", "Risk Management", "Psychology", "Market Analysis", "Other"], id: \.self) { Text($0) }
                     }
@@ -1993,6 +2040,7 @@ private struct NativePersonalView: View {
     @State private var newNote = ""
     @State private var showingNoteEditor = false
     @State private var showingImageImporter = false
+    @State private var selectedPhoto: PhotosPickerItem?
     @State private var selectedItemID: UUID?
     @State private var importError: String?
     private static let goalKey = "native.personal.goals.v1"
@@ -2061,7 +2109,8 @@ private struct NativePersonalView: View {
                         }.tint(LifePalette.bronze)
                     }
                     HStack(spacing: 9) {
-                        Button { showingImageImporter = true } label: { Label("Add photo", systemImage: "photo") }
+                        PhotosPicker(selection: $selectedPhoto, matching: .images) { Label("Add from Photos", systemImage: "photo") }
+                        Button { showingImageImporter = true } label: { Label("Import file", systemImage: "folder") }
                         Button { showingNoteEditor = true } label: { Label("Add note", systemImage: "text.quote") }
                         Menu {
                             ForEach(["Dream big.", "The life I’m building.", "Soft life, strong boundaries.", "Consistency over perfection."], id: \.self) { phrase in
@@ -2135,6 +2184,10 @@ private struct NativePersonalView: View {
         }
         .background(LifePalette.ink)
         .navigationTitle("Personal")
+        .onChange(of: selectedPhoto) { _, photo in
+            guard let photo else { return }
+            Task { do { if let data = try await photo.loadTransferable(type: Data.self) { await MainActor.run { addImage(data) } } } catch { await MainActor.run { importError = "The selected photo could not be imported." } }; await MainActor.run { selectedPhoto = nil } }
+        }
         .fileImporter(isPresented: $showingImageImporter, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
             do {
                 guard let url = try result.get().first else { return }
@@ -2188,9 +2241,8 @@ private struct NativePersonalView: View {
         .rotationEffect(.degrees(item.rotation))
         .position(x: item.x, y: item.y)
         .onTapGesture { selectedItemID = item.id }
-        .gesture(DragGesture().onChanged { value in
-            selectedItemID = item.id
-            let moved = NativeVisionBoardItem(id: item.id, board: item.board, text: item.text, imageData: item.imageData, x: min(500, max(100, item.x + value.translation.width)), y: min(540, max(50, item.y + value.translation.height)), width: item.width, height: item.height, rotation: item.rotation)
+        .gesture(DragGesture(minimumDistance: 4).onChanged { _ in selectedItemID = item.id }.onEnded { value in
+            let moved = NativeVisionBoardItem(id: item.id, board: item.board, text: item.text, imageData: item.imageData, x: min(650, max(item.width / 2 + 8, item.x + value.translation.width)), y: min(570, max(item.height / 2 + 8, item.y + value.translation.height)), width: item.width, height: item.height, rotation: item.rotation)
             update(moved)
         })
     }
