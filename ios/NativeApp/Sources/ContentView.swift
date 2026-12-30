@@ -182,7 +182,11 @@ struct ContentView: View {
         publishableKey: NativeRuntimeConfiguration.supabasePublishableKey
     )
     @StateObject private var syncCoordinator = NativeWorkspaceSyncCoordinator()
-    @State private var activeSubject: String?\n    @AppStorage("myLifeOS.theme") private var selectedTheme = "darkLuxe"\n    @AppStorage("myLifeOS.animalPrint") private var selectedAnimalPrint = "none"\n    @AppStorage("myLifeOS.appearance") private var selectedAppearance = "dark"\n    @State private var showingThemeStudio = false
+    @State private var activeSubject: String?
+    @AppStorage("myLifeOS.theme") private var selectedTheme = "darkLuxe"
+    @AppStorage("myLifeOS.animalPrint") private var selectedAnimalPrint = "none"
+    @AppStorage("myLifeOS.appearance") private var selectedAppearance = "dark"
+    @State private var showingThemeStudio = false
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
