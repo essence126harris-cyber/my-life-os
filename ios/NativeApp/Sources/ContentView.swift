@@ -1347,16 +1347,73 @@ private struct NativeMoneyView: View {
     private func importStatement(_ result: Result<[URL], Error>) {
         do {
             guard let url = try result.get().first else { return }
-            let accessed = url.startAccessingSecurityScopedResource(); defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+
             let content = try String(contentsOf: url, encoding: .utf8)
-            let rows = content.split(whereSeparator: \\.isNewline).map(String.init)
-            guard let header = rows.first?.lowercased(), header.contains("date"), header.contains("amount"), header.contains("description") || header.contains("memo") else { importMessage = "CSV must include Date, Description (or Memo), and Amount columns."; return }
-            let headers = rows[0].split(separator: ",").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \\"")).lowercased() }
-            guard let di = headers.firstIndex(of: "date"), let ti = headers.firstIndex(where: { $0.contains("description") || $0 == "memo" }), let ai = headers.firstIndex(of: "amount") else { importMessage = "Could not identify the required CSV columns."; return }
+            let rows = content.split(whereSeparator: \.isNewline).map(String.init)
+            guard let header = rows.first?.lowercased(),
+                  header.contains("date"),
+                  header.contains("amount"),
+                  header.contains("description") || header.contains("memo") else {
+                importMessage = "CSV must include Date, Description (or Memo), and Amount columns."
+                return
+            }
+
+            let trimCharacters = CharacterSet(charactersIn: " \"" )
+            let headers = rows[0].split(separator: ",").map {
+                $0.trimmingCharacters(in: trimCharacters).lowercased()
+            }
+            guard let di = headers.firstIndex(of: "date"),
+                  let ti = headers.firstIndex(where: { $0.contains("description") || $0 == "memo" }),
+                  let ai = headers.firstIndex(of: "amount") else {
+                importMessage = "Could not identify the required CSV columns."
+                return
+            }
+
             var count = 0
-            for row in rows.dropFirst() { let fields = row.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: " \\"")) }; guard fields.count > max(di,ti,ai), let amount = Decimal(string: fields[ai].replacingOccurrences(of: "$", with: "").replacingOccurrences(of: ",", with: "")), amount != 0 else { continue }; let fmt = DateFormatter(); fmt.locale = Locale(identifier: "en_US_POSIX"); fmt.dateFormat = "yyyy-MM-dd"; let date = fmt.date(from: fields[di]) ?? { fmt.dateFormat = "M/d/yyyy"; return fmt.date(from: fields[di]) }() ?? .now; let desc = fields[ti]; let lower = desc.lowercased(); let category = ["kroger","grocery","market"].contains(where: lower.contains) ? "Groceries" : ["gas","fuel","shell","exxon"].contains(where: lower.contains) ? "Transportation" : ["rent","mortgage"].contains(where: lower.contains) ? "Housing" : ["electric","water","utility","phone","internet"].contains(where: lower.contains) ? "Utilities" : ["restaurant","cafe","coffee","starbucks"].contains(where: lower.contains) ? "Dining" : "Other"; transactions.append(NativeMoneyTransaction(date: date, title: desc, category: category, amount: abs(amount), notes: "Imported from bank statement")); count += 1 }
-            persistTransactions(); importMessage = "Imported \\(count) transactions. Review categories and amounts; manual entry remains available."
-        } catch { importMessage = "Could not read this file. Export your bank statement as UTF-8 CSV and try again." }
+            for row in rows.dropFirst() {
+                let fields = row.split(separator: ",", omittingEmptySubsequences: false).map {
+                    $0.trimmingCharacters(in: trimCharacters)
+                }
+                guard fields.count > max(di, ti, ai),
+                      let amount = Decimal(string: fields[ai]
+                        .replacingOccurrences(of: "$", with: "")
+                        .replacingOccurrences(of: ",", with: "")),
+                      amount != 0 else { continue }
+
+                let formatter = DateFormatter()
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                formatter.dateFormat = "yyyy-MM-dd"
+                let date = formatter.date(from: fields[di]) ?? {
+                    formatter.dateFormat = "M/d/yyyy"
+                    return formatter.date(from: fields[di])
+                }() ?? .now
+
+                let description = fields[ti]
+                let lower = description.lowercased()
+                let category = ["kroger", "grocery", "market"].contains(where: lower.contains) ? "Groceries"
+                    : ["gas", "fuel", "shell", "exxon"].contains(where: lower.contains) ? "Transportation"
+                    : ["rent", "mortgage"].contains(where: lower.contains) ? "Housing"
+                    : ["electric", "water", "utility", "phone", "internet"].contains(where: lower.contains) ? "Utilities"
+                    : ["restaurant", "cafe", "coffee", "starbucks"].contains(where: lower.contains) ? "Dining"
+                    : "Other"
+
+                transactions.append(NativeMoneyTransaction(
+                    date: date,
+                    title: description,
+                    category: category,
+                    amount: abs(amount),
+                    notes: "Imported from bank statement"
+                ))
+                count += 1
+            }
+
+            persistTransactions()
+            importMessage = "Imported \(count) transactions. Review categories and amounts; manual entry remains available."
+        } catch {
+            importMessage = "Could not read this file. Please check the file format and try again."
+        }
     }
 
     private var spendingSection: some View {
