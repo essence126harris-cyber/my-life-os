@@ -972,6 +972,14 @@ private struct TasksView: View {
 private struct NotesView: View {
     @EnvironmentObject private var workspace: NativeWorkspaceStore
     @State private var draft = ""
+    @State private var editingNote: NativeNote?
+    @State private var isSelecting = false
+    @State private var selectedNoteIDs: Set<UUID> = []
+    @State private var showingDeleteConfirmation = false
+
+    private var allNotesSelected: Bool {
+        !workspace.notes.isEmpty && selectedNoteIDs.count == workspace.notes.count
+    }
 
     var body: some View {
         List {
@@ -983,19 +991,57 @@ private struct NotesView: View {
                 } label: { Label("Save note", systemImage: "square.and.arrow.down") }
                 .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            Section("Your notes") {
+            Section {
                 if workspace.notes.isEmpty {
                     EmptyStateView(title: "No notes yet", symbol: "note.text", message: "Your notes will be stored on this device.")
                 } else {
                     ForEach(workspace.notes) { note in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(note.text)
-                            Text(note.createdAt.formatted(date: .abbreviated, time: .shortened))
-                                .font(.caption).foregroundStyle(.secondary)
+                        Button {
+                            if isSelecting {
+                                toggleSelection(for: note)
+                            } else {
+                                editingNote = note
+                            }
+                        } label: {
+                            HStack(alignment: .top, spacing: 12) {
+                                if isSelecting {
+                                    Image(systemName: selectedNoteIDs.contains(note.id) ? "checkmark.circle.fill" : "circle")
+                                        .font(.title3)
+                                        .foregroundStyle(selectedNoteIDs.contains(note.id) ? LifePalette.bronze : LifePalette.muted)
+                                        .padding(.top, 2)
+                                }
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(note.text)
+                                        .foregroundStyle(LifePalette.cream)
+                                        .multilineTextAlignment(.leading)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    Text(note.createdAt.formatted(date: .abbreviated, time: .shortened))
+                                        .font(.caption).foregroundStyle(LifePalette.muted)
+                                }
+                                if !isSelecting {
+                                    Image(systemName: "pencil")
+                                        .font(.caption)
+                                        .foregroundStyle(LifePalette.muted)
+                                }
+                            }
+                            .padding(.vertical, 5)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.vertical, 4)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(isSelecting ? "Select note: \(note.text)" : "Edit note: \(note.text)")
+                        .accessibilityAddTraits(isSelecting && selectedNoteIDs.contains(note.id) ? .isSelected : [])
                     }
                     .onDelete(perform: workspace.deleteNotes)
+                }
+            } header: {
+                HStack {
+                    Text("Your notes")
+                    Spacer()
+                    if isSelecting {
+                        Text("\(selectedNoteIDs.count) selected")
+                            .font(.caption)
+                            .foregroundStyle(LifePalette.muted)
+                    }
                 }
             }
         }
@@ -1003,6 +1049,107 @@ private struct NotesView: View {
         .background(LifePalette.ink)
         .accessibilityIdentifier("notes.list")
         .navigationTitle("Notes")
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if isSelecting {
+                    Button(allNotesSelected ? "Deselect all" : "Select all") {
+                        selectedNoteIDs = allNotesSelected ? [] : Set(workspace.notes.map(\.id))
+                    }
+                    .disabled(workspace.notes.isEmpty)
+                    Button(role: .destructive) {
+                        showingDeleteConfirmation = true
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .disabled(selectedNoteIDs.isEmpty)
+                    Button("Done") {
+                        isSelecting = false
+                        selectedNoteIDs.removeAll()
+                    }
+                } else {
+                    Button("Select") {
+                        isSelecting = true
+                    }
+                    .disabled(workspace.notes.isEmpty)
+                }
+            }
+        }
+        .sheet(item: $editingNote) { note in
+            NativeNoteEditor(note: note) { updatedText in
+                workspace.updateNote(note, text: updatedText)
+            }
+        }
+        .confirmationDialog(
+            "Delete \(selectedNoteIDs.count) selected note(s)?",
+            isPresented: $showingDeleteConfirmation,
+            titleVisibility: .visible
+        ) {
+            Button("Delete selected notes", role: .destructive) {
+                workspace.deleteNotes(ids: selectedNoteIDs)
+                selectedNoteIDs.removeAll()
+                isSelecting = false
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This action cannot be undone.")
+        }
+    }
+
+    private func toggleSelection(for note: NativeNote) {
+        if selectedNoteIDs.contains(note.id) {
+            selectedNoteIDs.remove(note.id)
+        } else {
+            selectedNoteIDs.insert(note.id)
+        }
+    }
+}
+
+private struct NativeNoteEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var text: String
+    let note: NativeNote
+    let onSave: (String) -> Void
+
+    init(note: NativeNote, onSave: @escaping (String) -> Void) {
+        self.note = note
+        self.onSave = onSave
+        _text = State(initialValue: note.text)
+    }
+
+    private var cleanedText: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Note") {
+                    TextField("Write your note…", text: $text, axis: .vertical)
+                        .lineLimit(8...20)
+                }
+                Section {
+                    Text("Created \(note.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Edit note")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        onSave(cleanedText)
+                        dismiss()
+                    }
+                    .disabled(cleanedText.isEmpty || cleanedText == note.text)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .presentationDetents([.medium, .large])
     }
 }
 
