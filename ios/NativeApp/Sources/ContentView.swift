@@ -2136,6 +2136,7 @@ private struct NativePlannerView: View {
                         .font(.subheadline).foregroundStyle(LifePalette.muted)
                 }
                 calendarCard
+                NativeWeeklyMealPlannerView()
                 agenda
                 routines
             }
