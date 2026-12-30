@@ -8,16 +8,42 @@ struct NativeGroceryItem: Identifiable, Codable {
     var quantity = 1
     var upc: String? = nil
     var price: Decimal? = nil
+    var imageURL: String? = nil
+
+    enum CodingKeys: String, CodingKey { case id, name, quantity, upc, price, imageURL }
+    init(id: UUID = UUID(), name: String, quantity: Int = 1, upc: String? = nil, price: Decimal? = nil, imageURL: String? = nil) {
+        self.id = id; self.name = name; self.quantity = quantity; self.upc = upc; self.price = price; self.imageURL = imageURL
+    }
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try values.decode(String.self, forKey: .name)
+        quantity = try values.decodeIfPresent(Int.self, forKey: .quantity) ?? 1
+        upc = try values.decodeIfPresent(String.self, forKey: .upc)
+        price = try values.decodeIfPresent(Decimal.self, forKey: .price)
+        imageURL = try values.decodeIfPresent(String.self, forKey: .imageURL)
+    }
 }
 private struct KrogerProducts: Decodable {
     struct Product: Decodable, Identifiable {
         struct Item: Decodable { struct Price: Decodable { let regular: Double? }; let price: Price? }
+        struct Image: Decodable {
+            struct Size: Decodable { let size: String?; let url: String? }
+            let perspective: String?
+            let sizes: [Size]?
+        }
+        let images: [Image]?
         let productId: String?
         let upc: String?
         let description: String?
         let items: [Item]?
         var id: String { productId ?? upc ?? description ?? "unknown" }
         var regularPrice: Decimal? { items?.first?.price?.regular.map { Decimal($0) } }
+        var thumbnailURL: String? {
+            let candidates = images ?? []
+            let preferred = candidates.first(where: { ($0.perspective ?? "").lowercased() == "front" }) ?? candidates.first
+            return preferred?.sizes?.sorted { ($0.size ?? "") < ($1.size ?? "") }.compactMap(\.url).first(where: { $0.hasPrefix("https://") })
+        }
     }
     let data: [Product]
 }
@@ -91,14 +117,15 @@ struct NativeGroceriesView: View {
                         Button { Task { await search() } } label: { Image(systemName:"arrow.right") }.buttonStyle(.borderedProminent).tint(bronze).disabled(storeID.isEmpty || term.isEmpty || busy)
                     }
                     ForEach(products) { product in
-                        HStack {
-                            VStack(alignment:.leading) {
-                                Text(product.description ?? "Kroger product").foregroundStyle(.white)
+                        HStack(spacing:12) {
+                            GroceryProductThumbnail(urlString: product.thumbnailURL, size: 68)
+                            VStack(alignment:.leading, spacing:4) {
+                                Text(product.description ?? "Kroger product").foregroundStyle(.white).lineLimit(2)
                                 Text(product.regularPrice.map(Self.money) ?? "Price unavailable").font(.caption).foregroundStyle(.secondary)
                             }
-                            Spacer()
+                            Spacer(minLength: 8)
                             Button("Add") { add(product) }.buttonStyle(.bordered).tint(bronze)
-                        }.padding(.vertical,4)
+                        }.padding(.vertical,6)
                     }
                     if products.isEmpty { Text("Search results appear here after selecting a store.").font(.caption).foregroundStyle(.secondary) }
                 }.padding(18).background(panel,in:RoundedRectangle(cornerRadius:16))
@@ -106,12 +133,13 @@ struct NativeGroceriesView: View {
                     HStack { heading("GROCERY LIST","basket"); Spacer(); Button("Add item") { addName="";showAdd=true } }
                     if items.isEmpty { Text("Your grocery list is ready when you are.").foregroundStyle(.secondary) }
                     ForEach(items) { item in
-                        HStack {
-                            VStack(alignment:.leading) {
-                                Text(item.name).foregroundStyle(.white)
+                        HStack(spacing:12) {
+                            GroceryProductThumbnail(urlString: item.imageURL, size: 58)
+                            VStack(alignment:.leading, spacing:4) {
+                                Text(item.name).foregroundStyle(.white).lineLimit(2)
                                 if let price=item.price { Text(Self.money(price)).font(.caption).foregroundStyle(.secondary) }
                             }
-                            Spacer()
+                            Spacer(minLength: 6)
                             Button { change(item,-1) } label:{Image(systemName:"minus.circle")}.disabled(item.quantity<=1)
                             Text("\(item.quantity)").monospacedDigit()
                             Button { change(item,1) } label:{Image(systemName:"plus.circle")}
@@ -229,7 +257,8 @@ struct NativeGroceriesView: View {
         let title=product.description ?? "Kroger product"
         if let i=items.firstIndex(where:{ (product.upc != nil && $0.upc==product.upc) || $0.name.localizedCaseInsensitiveCompare(title) == .orderedSame }) {
             items[i].quantity=min(99,items[i].quantity+1);items[i].price=product.regularPrice ?? items[i].price
-        } else { items.append(NativeGroceryItem(name:title,upc:product.upc,price:product.regularPrice)) }
+            items[i].imageURL=product.thumbnailURL ?? items[i].imageURL
+        } else { items.append(NativeGroceryItem(name:title,upc:product.upc,price:product.regularPrice,imageURL:product.thumbnailURL)) }
         save()
     }
     private func url(_ action:String,_ parameters:[String:String])->URL? {
@@ -270,5 +299,34 @@ struct NativeGroceriesView: View {
         do { try await work() } catch {
             self.error = "Kroger request failed: \(error.localizedDescription)"
         }
+    }
+}
+
+
+private struct GroceryProductThumbnail: View {
+    let urlString: String?
+    let size: CGFloat
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10).fill(Color.white.opacity(0.08))
+            if let urlString, let url = URL(string: urlString), url.scheme == "https" {
+                AsyncImage(url: url, transaction: Transaction(animation: .easeInOut(duration: 0.2))) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFit().padding(5)
+                    case .empty, .failure:
+                        Image(systemName: "basket").font(.title3).foregroundStyle(Color.white.opacity(0.45))
+                    @unknown default:
+                        Image(systemName: "basket").foregroundStyle(Color.white.opacity(0.45))
+                    }
+                }
+            } else {
+                Image(systemName: "basket").font(.title3).foregroundStyle(Color.white.opacity(0.45))
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .accessibilityLabel("Product image")
     }
 }
