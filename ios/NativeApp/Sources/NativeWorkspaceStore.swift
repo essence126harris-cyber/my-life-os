@@ -340,6 +340,20 @@ final class NativeWorkspaceStore: ObservableObject {
         save(notes, key: notesKey)
     }
 
+    func updateNote(_ note: NativeNote, text: String) {
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, notesKey != nil,
+              let index = notes.firstIndex(where: { $0.id == note.id }) else { return }
+        notes[index].text = cleaned
+        save(notes, key: notesKey)
+    }
+
+    func deleteNotes(ids: Set<UUID>) {
+        guard notesKey != nil, !ids.isEmpty else { return }
+        notes.removeAll { ids.contains($0.id) }
+        save(notes, key: notesKey)
+    }
+
     func deleteNotes(at offsets: IndexSet) {
         guard notesKey != nil else { return }
         notes.remove(atOffsets: offsets)
