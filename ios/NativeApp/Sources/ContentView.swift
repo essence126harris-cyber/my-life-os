@@ -8,6 +8,7 @@ import Charts
 import HealthKit
 import WebKit
 import PhotosUI
+import PDFKit
 
 enum LifePalette {
     private static var theme: String { UserDefaults.standard.string(forKey: "myLifeOS.theme") ?? "darkLuxe" }
@@ -1442,6 +1443,7 @@ private struct NativeMoneyBudget: Identifiable, Codable, Equatable {
 private struct NativeMoneyView: View {
     @EnvironmentObject private var workspace: NativeWorkspaceStore
     @State private var showingBillEditor = false
+    @State private var editingBill: NativeBill?
     @State private var showingSavingsEditor = false
     @State private var showingTransactionEditor = false
     @State private var showingBudgetEditor = false
@@ -1452,6 +1454,7 @@ private struct NativeMoneyView: View {
     @State private var selectedMonth = Calendar.current.dateInterval(of: .month, for: .now)?.start ?? .now
     @State private var showingStatementImporter = false
     @State private var importMessage: String?
+    @State private var pendingImportedTransactions: [NativeMoneyTransaction] = []
 
     private static func load<T: Decodable>(_ type: T.Type, key: String) -> T {
         guard let data = UserDefaults.standard.data(forKey: key),
@@ -1536,9 +1539,11 @@ private struct NativeMoneyView: View {
         }
         .background(LifePalette.ink)
         .onAppear(perform: seedDefaultBillsIfNeeded)
-        .fileImporter(isPresented: $showingStatementImporter, allowedContentTypes: [.commaSeparatedText, .plainText], allowsMultipleSelection: false) { result in importStatement(result) }
+        .fileImporter(isPresented: $showingStatementImporter, allowedContentTypes: [.commaSeparatedText, .plainText, .pdf], allowsMultipleSelection: false) { result in importStatement(result) }
         .alert("Bank statement import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) { Button("OK", role: .cancel) { importMessage = nil } } message: { Text(importMessage ?? "") }
         .sheet(isPresented: $showingBillEditor) { NativeBillEditor() }
+        .sheet(item: $editingBill) { bill in NativeBillEditor(existing: bill) }
+        .sheet(isPresented: Binding(get: { !pendingImportedTransactions.isEmpty }, set: { if !$0 { pendingImportedTransactions = [] } })) { NativeStatementImportReview(transactions: pendingImportedTransactions) { approved in transactions.append(contentsOf: approved); persistTransactions(); pendingImportedTransactions = []; importMessage = "Imported \(approved.count) reviewed transactions." } }
         .sheet(isPresented: $showingSavingsEditor) { NativeSavingsEditor() }
         .sheet(isPresented: $showingTransactionEditor) {
             NativeMoneyTransactionEditor { transaction in
@@ -1567,71 +1572,67 @@ private struct NativeMoneyView: View {
             guard let url = try result.get().first else { return }
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-
-            let content = try String(contentsOf: url, encoding: .utf8)
-            let rows = content.split(whereSeparator: \.isNewline).map(String.init)
-            guard let header = rows.first?.lowercased(),
-                  header.contains("date"),
-                  header.contains("amount"),
+            let ext = url.pathExtension.lowercased()
+            let text: String
+            if ext == "pdf" {
+                guard let document = PDFDocument(url: url) else { throw CocoaError(.fileReadCorruptFile) }
+                text = (0..<document.pageCount).compactMap { document.page(at: $0)?.string }.joined(separator: "\n")
+                guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    importMessage = "This PDF has no selectable text. Scanned statements need OCR before they can be imported."
+                    return
+                }
+                let currencyPattern = #"(?m)^(.{2,90}?)\\s+(-?\\$?\\s?[0-9,]+\\.\\d{2})\\s*$"#
+                let regex = try NSRegularExpression(pattern: currencyPattern)
+                let ns = text as NSString
+                var parsed: [NativeMoneyTransaction] = []
+                for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+                    let description = ns.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
+                    let amountText = ns.substring(with: match.range(at: 2)).replacingOccurrences(of: "$", with: "").replacingOccurrences(of: ",", with: "").replacingOccurrences(of: " ", with: "")
+                    guard let amount = Decimal(string: amountText), amount != 0,
+                          !description.lowercased().contains("beginning balance"),
+                          !description.lowercased().contains("ending balance") else { continue }
+                    let lower = description.lowercased()
+                    let category = ["kroger", "grocery", "market"].contains(where: lower.contains) ? "Groceries"
+                        : ["gas", "fuel", "shell", "exxon"].contains(where: lower.contains) ? "Transportation"
+                        : ["rent", "mortgage"].contains(where: lower.contains) ? "Housing"
+                        : ["electric", "water", "utility", "phone", "internet"].contains(where: lower.contains) ? "Utilities"
+                        : ["restaurant", "cafe", "coffee", "starbucks"].contains(where: lower.contains) ? "Dining" : "Other"
+                    parsed.append(NativeMoneyTransaction(date: .now, title: description, category: category, amount: abs(amount), notes: "Imported from PDF bank statement; verify date"))
+                }
+                guard !parsed.isEmpty else { importMessage = "I couldn't identify transactions in this PDF. Try a text-based statement or export it as CSV."; return }
+                pendingImportedTransactions = parsed
+                return
+            }
+            text = try String(contentsOf: url, encoding: .utf8)
+            let rows = text.split(whereSeparator: \.isNewline).map(String.init)
+            guard let header = rows.first?.lowercased(), header.contains("date"), header.contains("amount"),
                   header.contains("description") || header.contains("memo") else {
                 importMessage = "CSV must include Date, Description (or Memo), and Amount columns."
                 return
             }
-
-            let trimCharacters = CharacterSet(charactersIn: " \"" )
-            let headers = rows[0].split(separator: ",").map {
-                $0.trimmingCharacters(in: trimCharacters).lowercased()
-            }
+            let trimCharacters = CharacterSet(charactersIn: " \\"")
+            let headers = rows[0].split(separator: ",").map { $0.trimmingCharacters(in: trimCharacters).lowercased() }
             guard let di = headers.firstIndex(of: "date"),
                   let ti = headers.firstIndex(where: { $0.contains("description") || $0 == "memo" }),
-                  let ai = headers.firstIndex(of: "amount") else {
-                importMessage = "Could not identify the required CSV columns."
-                return
-            }
-
-            var count = 0
+                  let ai = headers.firstIndex(of: "amount") else { importMessage = "Could not identify the required CSV columns."; return }
+            var parsed: [NativeMoneyTransaction] = []
             for row in rows.dropFirst() {
-                let fields = row.split(separator: ",", omittingEmptySubsequences: false).map {
-                    $0.trimmingCharacters(in: trimCharacters)
-                }
+                let fields = row.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: trimCharacters) }
                 guard fields.count > max(di, ti, ai),
-                      let amount = Decimal(string: fields[ai]
-                        .replacingOccurrences(of: "$", with: "")
-                        .replacingOccurrences(of: ",", with: "")),
-                      amount != 0 else { continue }
-
-                let formatter = DateFormatter()
-                formatter.locale = Locale(identifier: "en_US_POSIX")
-                formatter.dateFormat = "yyyy-MM-dd"
-                let date = formatter.date(from: fields[di]) ?? {
-                    formatter.dateFormat = "M/d/yyyy"
-                    return formatter.date(from: fields[di])
-                }() ?? .now
-
-                let description = fields[ti]
-                let lower = description.lowercased()
+                      let amount = Decimal(string: fields[ai].replacingOccurrences(of: "$", with: "").replacingOccurrences(of: ",", with: "")), amount != 0 else { continue }
+                let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.dateFormat = "yyyy-MM-dd"
+                let date = formatter.date(from: fields[di]) ?? { formatter.dateFormat = "M/d/yyyy"; return formatter.date(from: fields[di]) }() ?? .now
+                let description = fields[ti], lower = description.lowercased()
                 let category = ["kroger", "grocery", "market"].contains(where: lower.contains) ? "Groceries"
                     : ["gas", "fuel", "shell", "exxon"].contains(where: lower.contains) ? "Transportation"
                     : ["rent", "mortgage"].contains(where: lower.contains) ? "Housing"
                     : ["electric", "water", "utility", "phone", "internet"].contains(where: lower.contains) ? "Utilities"
-                    : ["restaurant", "cafe", "coffee", "starbucks"].contains(where: lower.contains) ? "Dining"
-                    : "Other"
-
-                transactions.append(NativeMoneyTransaction(
-                    date: date,
-                    title: description,
-                    category: category,
-                    amount: abs(amount),
-                    notes: "Imported from bank statement"
-                ))
-                count += 1
+                    : ["restaurant", "cafe", "coffee", "starbucks"].contains(where: lower.contains) ? "Dining" : "Other"
+                parsed.append(NativeMoneyTransaction(date: date, title: description, category: category, amount: abs(amount), notes: "Imported from bank statement"))
             }
-
-            persistTransactions()
-            importMessage = "Imported \(count) transactions. Review categories and amounts; manual entry remains available."
-        } catch {
-            importMessage = "Could not read this file. Please check the file format and try again."
-        }
+            guard !parsed.isEmpty else { importMessage = "No transactions were found in that CSV."; return }
+            pendingImportedTransactions = parsed
+        } catch { importMessage = "Could not read this file. Please check the format and try again." }
     }
 
     private var spendingSection: some View {
@@ -1729,7 +1730,7 @@ private struct NativeMoneyView: View {
             HStack {
                 Label("TRANSACTIONS", systemImage: "list.bullet.rectangle").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
                 Spacer()
-                Button { showingStatementImporter = true } label: { Label("Import CSV", systemImage: "square.and.arrow.down") }.font(.caption.weight(.semibold)).tint(LifePalette.lavender)
+                Button { showingStatementImporter = true } label: { Label("Import CSV or PDF", systemImage: "square.and.arrow.down") }.font(.caption.weight(.semibold)).tint(LifePalette.lavender)
                 Button { showingTransactionEditor = true } label: { Label("Add transaction", systemImage: "plus") }.font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
             }
             TextField("Search transactions", text: $searchText)
@@ -1816,7 +1817,7 @@ private struct NativeMoneyView: View {
                             Text(bill.isPaid ? "PAID" : "UNPAID").font(.caption2.weight(.semibold)).foregroundStyle(bill.isPaid ? LifePalette.bronze : LifePalette.muted)
                         }
                     }.padding(14).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 13))
-                    .contextMenu { Button("Delete bill", role: .destructive) { if let index = workspace.bills.firstIndex(where: { $0.id == bill.id }) { workspace.deleteBills(at: IndexSet(integer: index)) } } }
+                    .contextMenu { Button("Edit bill") { editingBill = bill }; Button("Delete bill", role: .destructive) { if let index = workspace.bills.firstIndex(where: { $0.id == bill.id }) { workspace.deleteBills(at: IndexSet(integer: index)) } } }
                 }
             }
         }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
@@ -1834,6 +1835,37 @@ private struct NativeMoneyView: View {
             Label(title, systemImage: symbol).font(.caption2.weight(.semibold)).tracking(0.7).foregroundStyle(LifePalette.muted)
             Text(value, format: .currency(code: Locale.current.currency?.identifier ?? "USD")).font(.system(size: 20, weight: .medium, design: .serif)).monospacedDigit().foregroundStyle(LifePalette.cream)
         }.frame(maxWidth: .infinity, alignment: .leading).padding(14).background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+private struct NativeStatementImportReview: View {
+    @Environment(\.dismiss) private var dismiss
+    @State var transactions: [NativeMoneyTransaction]
+    let onImport: ([NativeMoneyTransaction]) -> Void
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Review before importing") {
+                    Text("Check each description and amount. PDF dates may need verification; imported PDF entries are initially dated today.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                ForEach($transactions) { $transaction in
+                    VStack(alignment: .leading, spacing: 8) {
+                        TextField("Description", text: $transaction.title)
+                        HStack {
+                            TextField("Amount", value: $transaction.amount, format: .number).keyboardType(.decimalPad)
+                            Picker("Category", selection: $transaction.category) { ForEach(["Housing","Transportation","Groceries","Dining","Shopping","Utilities","Health","Entertainment","Travel","Other"], id: \.self) { Text($0).tag($0) } }.labelsHidden()
+                        }
+                        DatePicker("Date", selection: $transaction.date, displayedComponents: .date)
+                    }.padding(.vertical, 4)
+                }.onDelete { transactions.remove(atOffsets: $0) }
+            }
+            .navigationTitle("Review import")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Import \(transactions.count)") { onImport(transactions); dismiss() }.disabled(transactions.isEmpty) }
+            }
+        }.preferredColorScheme(.dark)
     }
 }
 
@@ -1920,6 +1952,8 @@ private struct NativeBillEditor: View {
     @State private var amount = ""
     @State private var dueDate: Date? = nil
     @State private var hasDueDate = false
+    var existing: NativeBill? = nil
+    init(existing: NativeBill? = nil) { self.existing = existing; _title = State(initialValue: existing?.title ?? ""); _amount = State(initialValue: existing.map { NSDecimalNumber(decimal: $0.amount).stringValue } ?? ""); _dueDate = State(initialValue: existing?.dueDate); _hasDueDate = State(initialValue: existing?.dueDate != nil) }
     private var parsedAmount: Decimal? { Decimal(string: amount.replacingOccurrences(of: ",", with: ""), locale: Locale.current) }
     var body: some View {
         NavigationStack {
@@ -1930,11 +1964,11 @@ private struct NativeBillEditor: View {
                     Toggle("Set a due date", isOn: $hasDueDate)
                     if hasDueDate { DatePicker("Due date", selection: Binding(get: { dueDate ?? .now }, set: { dueDate = $0 }), displayedComponents: .date) }
                 }
-            }.navigationTitle("Add bill").toolbar {
+            }.navigationTitle(existing == nil ? "Add bill" : "Edit bill").toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
-                        if let parsedAmount { workspace.addBill(title: title, amount: parsedAmount, dueDate: hasDueDate ? dueDate : nil); dismiss() }
+                        if let parsedAmount { if let existing { workspace.updateBill(existing, title: title, amount: parsedAmount, dueDate: hasDueDate ? dueDate : nil) } else { workspace.addBill(title: title, amount: parsedAmount, dueDate: hasDueDate ? dueDate : nil) }; dismiss() }
                     }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || parsedAmount == nil || (parsedAmount ?? -1) < 0)
                 }
             }
