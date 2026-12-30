@@ -191,7 +191,7 @@ private struct ThemeStudioView: View {
         VStack(alignment: .leading, spacing: 10) {
             sectionHeading("CUSTOM ACCENT")
             ColorPicker("Accent color", selection: $accentColor, supportsOpacity: false)
-                .onChange(of: accentColor) { _, value in customAccent = value.hexString }
+                .onChange(of: accentColor) { value in customAccent = value.hexString }
                 .padding(14)
                 .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 12))
         }
@@ -2343,8 +2343,8 @@ private struct NativeTradingEducationEditor: View {
         NavigationStack {
             Form {
                 Section("Video details") {
-                    TextField("Video title", text: $title).onChange(of: title) { _, _ in titleWasEdited = true }
-                    TextField("Paste YouTube URL", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onChange(of: url) { _, value in fetchYouTubeTitle(value) }
+                    TextField("Video title", text: $title).onChange(of: title) { _ in titleWasEdited = true }
+                    TextField("Paste YouTube URL", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onChange(of: url) { value in fetchYouTubeTitle(value) }
                     TextField("Creator / channel", text: $creator)
                     if isFetchingTitle { ProgressView("Fetching video details…") }
                     Picker("Topic", selection: $topic) {
@@ -2357,14 +2357,14 @@ private struct NativeTradingEducationEditor: View {
                 }
             }
             .navigationTitle("Save YouTube video").navigationBarTitleDisplayMode(.inline)
-            .toolbar(content: {
-                ToolbarItemGroup(placement: .navigationBarTrailing) {
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: saveVideo).disabled(!canSaveVideo)
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", action: { dismiss() })
+                    Button("Cancel") { dismiss() }
                 }
-            })
+            }
         }.preferredColorScheme(.dark)
     }
 }
@@ -2539,103 +2539,17 @@ private struct NativePersonalView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("MY LIFE OS  /  PERSONAL").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
-                Text("A life that feels like yours.").font(.system(size: 35, design: .serif)).foregroundStyle(LifePalette.cream)
-                Text("Collect the places, feelings, and milestones you’re making room for.").font(.subheadline).foregroundStyle(LifePalette.muted)
-
-                VStack(alignment: .leading, spacing: 13) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("YOUR VISION STUDIO").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
-                            Text(selectedBoard).font(.system(size: 27, design: .serif)).foregroundStyle(LifePalette.cream)
-                        }
-                        Spacer()
-                        Menu {
-                            ForEach(boardNames, id: \.self) { name in
-                                Button(name) { selectedBoard = name; selectedItemID = nil }
-                            }
-                        } label: {
-                            Label("Boards", systemImage: "square.grid.2x2").font(.subheadline.weight(.semibold))
-                        }.tint(LifePalette.bronze)
-                    }
-                    HStack(spacing: 9) {
-                        PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 12, matching: .images, photoLibrary: .shared()) {
-                            Label("Add Photos", systemImage: "photo.on.rectangle.angled")
-                        }
-                        Button { showingNoteEditor = true } label: { Label("Add note", systemImage: "text.quote") }
-                        Menu {
-                            ForEach(["Dream big.", "The life I’m building.", "Soft life, strong boundaries.", "Consistency over perfection."], id: \.self) { phrase in
-                                Button(phrase) {
-                                    items.append(NativeVisionBoardItem(board: selectedBoard, text: phrase, imageData: nil, x: 190, y: 190, width: 220, height: 110, rotation: 0))
-                                    saveBoard()
-                                }
-                            }
-                        } label: { Label("Affirmation", systemImage: "sparkles") }
-                    }
-                    .buttonStyle(.bordered)
-                    .tint(LifePalette.bronze)
-
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 18).fill(Color(red: 0.13, green: 0.105, blue: 0.105))
-                        RoundedRectangle(cornerRadius: 18).stroke(LifePalette.bronze.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
-                        if boardItems.isEmpty {
-                            VStack(spacing: 10) {
-                                Image(systemName: "photo.on.rectangle.angled").font(.system(size: 34)).foregroundStyle(LifePalette.bronze.opacity(0.8))
-                                Text("Start collecting your vision").font(.system(.title3, design: .serif)).foregroundStyle(LifePalette.cream)
-                                Text("Add photos and notes, then move them around to make your own collage.")
-                                    .font(.caption).multilineTextAlignment(.center).foregroundStyle(LifePalette.muted)
-                            }.padding(25)
-                        }
-                        ForEach(boardItems) { item in
-                            visionItem(item)
-                        }
-                    }
-                    .frame(height: 590)
-                    .clipped()
-                    Text("Touch and drag items to arrange your collage. Select an item to resize, rotate, or remove it.")
-                        .font(.caption).foregroundStyle(LifePalette.muted)
-                }
-                .padding(16)
-                .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
-
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("ADD A PERSONAL GOAL").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
-                    TextField("What are you working toward?", text: $goalTitle)
-                    TextField("Why it matters or your next step", text: $goalDetail, axis: .vertical).lineLimit(2...4)
-                    Button {
-                        let clean = goalTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !clean.isEmpty else { return }
-                        goals.insert(NativePersonalGoal(title: clean, detail: goalDetail), at: 0)
-                        goalTitle = ""; goalDetail = ""; saveGoals()
-                    } label: { Label("Save goal", systemImage: "plus.circle.fill") }
-                    .disabled(goalTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
-
-                Text("YOUR PERSONAL GOALS").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
-                if goals.isEmpty {
-                    Text("Your goals, intentions and personal projects will live here.")
-                        .font(.subheadline).foregroundStyle(LifePalette.muted).padding(18)
-                        .frame(maxWidth: .infinity, alignment: .leading).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
-                }
-                ForEach(goals) { goal in
-                    HStack(alignment: .top, spacing: 12) {
-                        Button { if let i = goals.firstIndex(where: { $0.id == goal.id }) { goals[i].isComplete.toggle(); saveGoals() } } label: {
-                            Image(systemName: goal.isComplete ? "checkmark.circle.fill" : "circle")
-                                .font(.title2).foregroundStyle(LifePalette.bronze)
-                        }.buttonStyle(.plain)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(goal.title).font(.headline).foregroundStyle(LifePalette.cream).strikethrough(goal.isComplete)
-                            if !goal.detail.isEmpty { Text(goal.detail).font(.subheadline).foregroundStyle(LifePalette.muted) }
-                        }
-                        Spacer()
-                        Button(role: .destructive) { goals.removeAll { $0.id == goal.id }; saveGoals() } label: { Image(systemName: "trash") }
-                    }.padding(15).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
-                }
-            }.padding(24).frame(maxWidth: 1050, alignment: .leading)
+                personalHeader
+                visionStudioSection
+                goalEntrySection
+                goalListSection
+            }
+            .padding(24)
+            .frame(maxWidth: 1050, alignment: .leading)
         }
         .background(LifePalette.ink)
         .navigationTitle("Personal")
-        .onChange(of: selectedPhotos) { _, photos in
+        .onChange(of: selectedPhotos) { photos in
             guard !photos.isEmpty else { return }
             Task {
                 for photo in photos {
@@ -2652,18 +2566,168 @@ private struct NativePersonalView: View {
         }
         .sheet(isPresented: $showingNoteEditor) {
             NavigationStack {
-                Form { Section("Board note") { TextField("Write a thought, goal, or quote", text: $newNote, axis: .vertical).lineLimit(3...7) } }
-                    .navigationTitle("Add to vision board")
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { newNote = ""; showingNoteEditor = false } }
-                        ToolbarItem(placement: .confirmationAction) { Button("Add") { addNote(); showingNoteEditor = false }.disabled(newNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+                Form {
+                    Section("Board note") {
+                        TextField("Write a thought, goal, or quote", text: $newNote, axis: .vertical)
+                            .lineLimit(3...7)
                     }
-            }.presentationDetents([.medium, .large])
+                }
+                .navigationTitle("Add to vision board")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { newNote = ""; showingNoteEditor = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Add") { addNote(); showingNoteEditor = false }
+                            .disabled(newNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
         }
-        .alert("Vision board", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+        .alert("Vision board", isPresented: Binding(
+            get: { importError != nil },
+            set: { if !$0 { importError = nil } }
+        )) {
             Button("OK", role: .cancel) { importError = nil }
-        } message: { Text(importError ?? "") }
+        } message: {
+            Text(importError ?? "")
+        }
         .accessibilityIdentifier("personal.visionBoard")
+    }
+
+    private var personalHeader: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("MY LIFE OS  /  PERSONAL")
+                .font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
+            Text("A life that feels like yours.")
+                .font(.system(size: 35, design: .serif)).foregroundStyle(LifePalette.cream)
+            Text("Collect the places, feelings, and milestones you’re making room for.")
+                .font(.subheadline).foregroundStyle(LifePalette.muted)
+        }
+    }
+
+    private var visionStudioSection: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("YOUR VISION STUDIO").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+                    Text(selectedBoard).font(.system(size: 27, design: .serif)).foregroundStyle(LifePalette.cream)
+                }
+                Spacer()
+                Menu {
+                    ForEach(boardNames, id: \.self) { name in
+                        Button(name) { selectedBoard = name; selectedItemID = nil }
+                    }
+                } label: {
+                    Label("Boards", systemImage: "square.grid.2x2").font(.subheadline.weight(.semibold))
+                }
+                .tint(LifePalette.bronze)
+            }
+            HStack(spacing: 9) {
+                PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 12, matching: .images, photoLibrary: .shared()) {
+                    Label("Add Photos", systemImage: "photo.on.rectangle.angled")
+                }
+                Button { showingNoteEditor = true } label: { Label("Add note", systemImage: "text.quote") }
+                Menu {
+                    ForEach(["Dream big.", "The life I’m building.", "Soft life, strong boundaries.", "Consistency over perfection."], id: \.self) { phrase in
+                        Button(phrase) {
+                            items.append(NativeVisionBoardItem(board: selectedBoard, text: phrase, imageData: nil, x: 190, y: 190, width: 220, height: 110, rotation: 0))
+                            saveBoard()
+                        }
+                    }
+                } label: {
+                    Label("Affirmation", systemImage: "sparkles")
+                }
+            }
+            .buttonStyle(.bordered)
+            .tint(LifePalette.bronze)
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 18).fill(Color(red: 0.13, green: 0.105, blue: 0.105))
+                RoundedRectangle(cornerRadius: 18).stroke(LifePalette.bronze.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [5, 5]))
+                if boardItems.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "photo.on.rectangle.angled").font(.system(size: 34)).foregroundStyle(LifePalette.bronze.opacity(0.8))
+                        Text("Start collecting your vision").font(.system(.title3, design: .serif)).foregroundStyle(LifePalette.cream)
+                        Text("Add photos and notes, then move them around to make your own collage.")
+                            .font(.caption).multilineTextAlignment(.center).foregroundStyle(LifePalette.muted)
+                    }
+                    .padding(25)
+                }
+                ForEach(boardItems) { item in
+                    visionItem(item)
+                }
+            }
+            .frame(height: 590)
+            .clipped()
+            Text("Touch and drag items to arrange your collage. Select an item to resize, rotate, or remove it.")
+                .font(.caption).foregroundStyle(LifePalette.muted)
+        }
+        .padding(16)
+        .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private var goalEntrySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("ADD A PERSONAL GOAL").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+            TextField("What are you working toward?", text: $goalTitle)
+            TextField("Why it matters or your next step", text: $goalDetail, axis: .vertical).lineLimit(2...4)
+            Button {
+                let clean = goalTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !clean.isEmpty else { return }
+                goals.insert(NativePersonalGoal(title: clean, detail: goalDetail), at: 0)
+                goalTitle = ""
+                goalDetail = ""
+                saveGoals()
+            } label: {
+                Label("Save goal", systemImage: "plus.circle.fill")
+            }
+            .disabled(goalTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .padding(18)
+        .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    @ViewBuilder
+    private var goalListSection: some View {
+        Text("YOUR PERSONAL GOALS")
+            .font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+        if goals.isEmpty {
+            Text("Your goals, intentions and personal projects will live here.")
+                .font(.subheadline).foregroundStyle(LifePalette.muted).padding(18)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
+        }
+        ForEach(goals) { goal in
+            HStack(alignment: .top, spacing: 12) {
+                Button {
+                    if let index = goals.firstIndex(where: { $0.id == goal.id }) {
+                        goals[index].isComplete.toggle()
+                        saveGoals()
+                    }
+                } label: {
+                    Image(systemName: goal.isComplete ? "checkmark.circle.fill" : "circle")
+                        .font(.title2).foregroundStyle(LifePalette.bronze)
+                }
+                .buttonStyle(.plain)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(goal.title).font(.headline).foregroundStyle(LifePalette.cream).strikethrough(goal.isComplete)
+                    if !goal.detail.isEmpty {
+                        Text(goal.detail).font(.subheadline).foregroundStyle(LifePalette.muted)
+                    }
+                }
+                Spacer()
+                Button(role: .destructive) {
+                    goals.removeAll { $0.id == goal.id }
+                    saveGoals()
+                } label: {
+                    Image(systemName: "trash")
+                }
+            }
+            .padding(15)
+            .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 14))
+        }
     }
 
     @ViewBuilder
