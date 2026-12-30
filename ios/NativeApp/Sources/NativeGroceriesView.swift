@@ -60,10 +60,11 @@ struct NativeGroceriesView: View {
     @EnvironmentObject private var authentication: NativeAuthenticationController
     @Environment(\.openURL) private var openURL
     @State private var items = Self.load()
-    @State private var zip = ""
+    @AppStorage("native.groceries.list.v1") private var sharedItemsJSON = "[]"
+    @AppStorage("native.kroger.zip.v1") private var zip = ""
+    @AppStorage("native.kroger.storeID.v1") private var storeID = ""
     @State private var term = ""
     @State private var stores: [KrogerLocations.Location] = []
-    @State private var storeID = ""
     @State private var products: [KrogerProducts.Product] = []
     @State private var busy = false
     @State private var error: String?
@@ -77,11 +78,30 @@ struct NativeGroceriesView: View {
     @State private var showCartConfirmation = false
     private static let key = "native.groceries.list.v1"
     private static func load() -> [NativeGroceryItem] {
-        guard let data = UserDefaults.standard.data(forKey:key),
-              let decoded = try? JSONDecoder().decode([NativeGroceryItem].self,from:data) else { return [] }
-        return decoded
+        if let json = UserDefaults.standard.string(forKey: key),
+           let decoded = try? JSONDecoder().decode([NativeGroceryItem].self, from: Data(json.utf8)) {
+            return decoded
+        }
+        if let data = UserDefaults.standard.data(forKey: key),
+           let decoded = try? JSONDecoder().decode([NativeGroceryItem].self, from: data) {
+            return decoded
+        }
+        return []
     }
-    private func save() { if let data = try? JSONEncoder().encode(items) { UserDefaults.standard.set(data,forKey:Self.key) } }
+    private func save() {
+        guard let data = try? JSONEncoder().encode(items),
+              let json = String(data: data, encoding: .utf8) else { return }
+        UserDefaults.standard.set(data, forKey: Self.key)
+        sharedItemsJSON = json
+    }
+    private func syncSharedGroceryList(_ json: String) {
+        guard let data = json.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode([NativeGroceryItem].self, from: data) else { return }
+        if decoded.map(\.id) != items.map(\.id) || decoded.map(\.name) != items.map(\.name) {
+            items = decoded
+            UserDefaults.standard.set(data, forKey: Self.key)
+        }
+    }
     private var total: Decimal { items.reduce(.zero) { $0 + ($1.price ?? .zero) * Decimal($1.quantity) } }
     private var bronze: Color { Color(red:0.73,green:0.56,blue:0.37) }
     private var panel: Color { Color.white.opacity(0.055) }
@@ -188,7 +208,11 @@ struct NativeGroceriesView: View {
             Button("Confirm cart submission", role:.destructive) { Task { await submitCart() } }
             Button("Cancel", role:.cancel) {}
         } message: { Text("This will send the listed UPCs and quantities to your connected Kroger account.") }
-        .task { await refreshKrogerStatus() }
+        .task {
+            if zip.count == 5 { await findStores() }
+            await refreshKrogerStatus()
+        }
+        .onChange(of: sharedItemsJSON) { newValue in syncSharedGroceryList(newValue) }
         .onReceive(authentication.$state) { state in
             if case .signedIn = state {
                 Task {
@@ -281,13 +305,14 @@ struct NativeGroceriesView: View {
     private func findStores() async {
         guard zip.count == 5, zip.allSatisfy(\.isNumber) else { error = "Enter a valid five-digit ZIP code."; return }
         guard let target=url("locations",["zipCode":zip]) else{return}
+        let previouslySelectedStore = storeID
         stores = []
-        storeID = ""
         await run {
             let data = try await fetch(target)
             stores = try JSONDecoder().decode(KrogerLocations.self,from:data).data
-            storeID = stores.first?.locationId ?? ""
-            if stores.isEmpty { error = "No Kroger stores were returned for ZIP code \(zip). Try a nearby ZIP code." }
+            storeID = stores.first(where: { $0.locationId == previouslySelectedStore })?.locationId
+                ?? stores.first?.locationId ?? ""
+            if stores.isEmpty { storeID = ""; error = "No Kroger stores were returned for ZIP code \(zip). Try a nearby ZIP code." }
         }
     }
     private func search() async {
