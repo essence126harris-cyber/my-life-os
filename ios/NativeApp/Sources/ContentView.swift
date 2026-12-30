@@ -1488,9 +1488,70 @@ private struct NativeTripPlaceEditor: View {
     }
 }
 
+private struct YahooVirgoHoroscope: Codable {
+    let monthKey: String
+    let monthLabel: String
+    let sign: String
+    let summary: String
+    let sourceUrl: String
+    let sourceTitle: String
+    let updatedAt: String
+    var stale: Bool?
+}
+
+@MainActor
+private final class YahooVirgoHoroscopeModel: ObservableObject {
+    @Published private(set) var reading: YahooVirgoHoroscope?
+    @Published private(set) var isLoading = false
+    @Published private(set) var status = "Loading Yahoo Life's monthly Virgo reading…"
+    private let cacheKey = "native.mystical.yahooVirgo.monthly.v1"
+    private let endpoint = URL(string: "https://my-life-os-hxthpl.v2.appdeploy.ai/api/horoscope")!
+
+    init() {
+        if let data = UserDefaults.standard.data(forKey: cacheKey),
+           let cached = try? JSONDecoder().decode(YahooVirgoHoroscope.self, from: data) {
+            reading = cached
+            status = "Saved reading available offline"
+        }
+    }
+
+    func refresh() async {
+        guard !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            var request = URLRequest(url: endpoint)
+            request.timeoutInterval = 25
+            request.setValue("application/json", forHTTPHeaderField: "Accept")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                throw URLError(.badServerResponse)
+            }
+            let decoded = try JSONDecoder().decode(YahooVirgoHoroscope.self, from: data)
+            let text = decoded.summary.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard decoded.sign.caseInsensitiveCompare("Virgo") == .orderedSame,
+                  !text.isEmpty, text.count >= 120,
+                  let source = URL(string: decoded.sourceUrl),
+                  source.scheme == "https", source.host == "www.yahoo.com" else {
+                throw URLError(.cannotParseResponse)
+            }
+            reading = decoded
+            if let saved = try? JSONEncoder().encode(decoded) {
+                UserDefaults.standard.set(saved, forKey: cacheKey)
+            }
+            status = decoded.stale == true ? "Yahoo's latest refresh is delayed · showing the last saved reading" : "Updated from Yahoo Life"
+        } catch {
+            status = reading == nil
+                ? "Yahoo Life's monthly reading is unavailable right now. Check your connection and try again."
+                : "Offline · showing your last saved Yahoo Life reading"
+        }
+    }
+}
+
 private struct NativeMysticalView: View {
     @State private var journal = UserDefaults.standard.string(forKey: "native.mystical.journal.v1") ?? ""
     @State private var selectedCard = UserDefaults.standard.string(forKey: "native.mystical.card.v1") ?? ""
+    @StateObject private var horoscope = YahooVirgoHoroscopeModel()
     private let cards = [
         ("The Star", "Renewal, hope and trust in the path ahead."),
         ("The Empress", "Nurture what you are growing. Give creativity room."),
@@ -1505,8 +1566,33 @@ private struct NativeMysticalView: View {
             VStack(alignment: .leading, spacing: 20) {
                 Text("MY LIFE OS  /  TAROT & HOROSCOPE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(LifePalette.bronze)
                 Text("A moment for reflection.").font(.system(size: 36, design: .serif)).foregroundStyle(LifePalette.cream)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Label("VIRGO · MONTHLY HOROSCOPE", systemImage: "sparkles")
+                            .font(.caption.weight(.semibold)).tracking(1.1).foregroundStyle(LifePalette.bronze)
+                        Spacer()
+                        Button { Task { await horoscope.refresh() } } label: {
+                            if horoscope.isLoading { ProgressView().tint(LifePalette.bronze) }
+                            else { Image(systemName: "arrow.clockwise") }
+                        }
+                        .disabled(horoscope.isLoading)
+                        .accessibilityLabel("Refresh Yahoo Virgo horoscope")
+                    }
+                    if let reading = horoscope.reading {
+                        Text(reading.monthLabel).font(.system(.title2, design: .serif)).foregroundStyle(LifePalette.cream)
+                        Text(reading.summary).font(.body).foregroundStyle(LifePalette.cream).fixedSize(horizontal: false, vertical: true)
+                        if let source = URL(string: reading.sourceUrl) {
+                            Link("Read the original on Yahoo Life", destination: source)
+                                .font(.caption.weight(.semibold)).tint(LifePalette.bronze)
+                        }
+                        Text(horoscope.status).font(.caption).foregroundStyle(LifePalette.muted)
+                    } else {
+                        Text(horoscope.status).font(.subheadline).foregroundStyle(LifePalette.muted)
+                    }
+                }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
                 VStack(alignment: .leading, spacing: 9) {
-                    Text("VIRGO  ·  DAILY INTENTION").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
+                    Text("VIRGO · DAILY INTENTION").font(.caption.weight(.semibold)).tracking(1.4).foregroundStyle(LifePalette.bronze)
                     Text("Let thoughtful planning support you, not restrict you. Choose one meaningful priority, then leave room for the unexpected.")
                         .font(.system(.title3, design: .serif)).foregroundStyle(LifePalette.cream)
                     Text("A reflective prompt, not a predictive forecast.").font(.caption).foregroundStyle(LifePalette.muted)
@@ -1517,8 +1603,7 @@ private struct NativeMysticalView: View {
                         Text(card.0).font(.system(size: 30, design: .serif)).foregroundStyle(LifePalette.cream)
                         Text(card.1).font(.subheadline).foregroundStyle(LifePalette.muted)
                     } else {
-                        Text("Draw a card when you are ready to reflect.")
-                            .font(.subheadline).foregroundStyle(LifePalette.muted)
+                        Text("Draw a card when you are ready to reflect.").font(.subheadline).foregroundStyle(LifePalette.muted)
                     }
                     Button {
                         selectedCard = cards.randomElement()?.0 ?? "The Star"
@@ -1535,6 +1620,7 @@ private struct NativeMysticalView: View {
             }.padding(24).frame(maxWidth: 950, alignment: .leading)
         }.background(LifePalette.ink).navigationTitle("Tarot & Horoscope")
          .accessibilityIdentifier("mystical.reflection")
+         .task { await horoscope.refresh() }
     }
 }
 
