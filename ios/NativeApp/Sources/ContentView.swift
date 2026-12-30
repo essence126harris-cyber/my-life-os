@@ -10,17 +10,166 @@ import WebKit
 import PhotosUI
 
 enum LifePalette {
-    // Dark-luxury foundation with restrained, playful pastel accents.
-    static let ink = Color(red: 0.055, green: 0.047, blue: 0.060)
-    static let panel = Color(red: 0.105, green: 0.087, blue: 0.115)
-    static let panelRaised = Color(red: 0.155, green: 0.125, blue: 0.165)
-    static let bronze = Color(red: 0.96, green: 0.82, blue: 0.43) // butter
-    static let rose = Color(red: 0.96, green: 0.62, blue: 0.77) // blush
-    static let cream = Color(red: 0.96, green: 0.93, blue: 0.91)
-    static let muted = Color(red: 0.70, green: 0.66, blue: 0.72)
-    static let lavender = Color(red: 0.78, green: 0.70, blue: 0.94)
-    static let lime = Color(red: 0.76, green: 0.92, blue: 0.48)
-    static let sky = Color(red: 0.57, green: 0.81, blue: 0.94)
+    private static var theme: String { UserDefaults.standard.string(forKey: "myLifeOS.theme") ?? "darkLuxe" }
+    private static var customAccent: Color {
+        Color(hex: UserDefaults.standard.string(forKey: "myLifeOS.customAccent") ?? "#E69AB8") ?? Color(red: 0.90, green: 0.60, blue: 0.73)
+    }
+    static var ink: Color {
+        switch theme {
+        case "softLight": return Color(red: 0.95, green: 0.92, blue: 0.87)
+        case "plumNoir": return Color(red: 0.075, green: 0.045, blue: 0.095)
+        case "forest": return Color(red: 0.035, green: 0.075, blue: 0.060)
+        default: return Color(red: 0.055, green: 0.047, blue: 0.060)
+        }
+    }
+    static var panel: Color {
+        switch theme {
+        case "softLight": return Color(red: 0.99, green: 0.975, blue: 0.95)
+        case "plumNoir": return Color(red: 0.14, green: 0.09, blue: 0.17)
+        case "forest": return Color(red: 0.075, green: 0.13, blue: 0.105)
+        default: return Color(red: 0.105, green: 0.087, blue: 0.115)
+        }
+    }
+    static var panelRaised: Color { theme == "softLight" ? Color(red: 0.91, green: 0.87, blue: 0.82) : panel }
+    static var bronze: Color { customAccent }
+    static var rose: Color { theme == "forest" ? Color(red: 0.68, green: 0.79, blue: 0.61) : customAccent }
+    static var cream: Color { theme == "softLight" ? Color(red: 0.16, green: 0.14, blue: 0.15) : Color(red: 0.96, green: 0.93, blue: 0.91) }
+    static var muted: Color { theme == "softLight" ? Color(red: 0.40, green: 0.37, blue: 0.36) : Color(red: 0.70, green: 0.66, blue: 0.72) }
+    static var lavender: Color { theme == "forest" ? Color(red: 0.68, green: 0.79, blue: 0.61) : theme == "plumNoir" ? Color(red: 0.78, green: 0.64, blue: 0.91) : Color(red: 0.78, green: 0.70, blue: 0.94) }
+    static var lime: Color { Color(red: 0.76, green: 0.92, blue: 0.48) }
+    static var sky: Color { Color(red: 0.57, green: 0.81, blue: 0.94) }
+}
+
+private extension Color {
+    init?(hex: String) {
+        let value = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)
+        guard let number = UInt64(value, radix: 16) else { return nil }
+        self.init(red: Double((number >> 16) & 0xFF) / 255, green: Double((number >> 8) & 0xFF) / 255, blue: Double(number & 0xFF) / 255)
+    }
+    var hexString: String {
+        let components = UIColor(self).cgColor.components ?? [0.9, 0.6, 0.73, 1]
+        return String(format: "#%02X%02X%02X", Int(components[0] * 255), Int(components[min(1, components.count - 1)] * 255), Int(components[min(2, components.count - 1)] * 255))
+    }
+}
+
+private struct ThemePrintOverlay: View {
+    @AppStorage("myLifeOS.animalPrint") private var printStyle = "none"
+    var body: some View {
+        Canvas { context, size in
+            let mark = Color.primary.opacity(0.075)
+            switch printStyle {
+            case "zebra":
+                for index in 0..<12 {
+                    let x = CGFloat(index) * size.width / 9 - 40
+                    var path = Path()
+                    path.move(to: CGPoint(x: x, y: -20))
+                    path.addCurve(to: CGPoint(x: x + 32, y: size.height + 20), control1: CGPoint(x: x + 95, y: size.height * 0.28), control2: CGPoint(x: x - 65, y: size.height * 0.68))
+                    context.stroke(path, with: .color(mark), lineWidth: 13)
+                }
+            case "leopard", "cheetah":
+                for row in 0..<Int(size.height / 42) + 1 {
+                    for column in 0..<Int(size.width / 48) + 1 {
+                        let rect = CGRect(x: CGFloat(column) * 48 + CGFloat((row % 2) * 17), y: CGFloat(row) * 42, width: printStyle == "leopard" ? 22 : 8, height: printStyle == "leopard" ? 17 : 8)
+                        if printStyle == "leopard" { context.stroke(Path(ellipseIn: rect), with: .color(mark), lineWidth: 4) }
+                        else { context.fill(Path(ellipseIn: rect), with: .color(mark)) }
+                    }
+                }
+            case "snakeskin":
+                for row in 0..<Int(size.height / 30) + 2 {
+                    for column in 0..<Int(size.width / 42) + 2 {
+                        let rect = CGRect(x: CGFloat(column) * 42 + CGFloat((row % 2) * 21), y: CGFloat(row) * 30, width: 42, height: 30)
+                        var scale = Path()
+                        scale.addRoundedRect(in: rect, cornerSize: CGSize(width: 15, height: 15))
+                        context.stroke(scale, with: .color(mark), lineWidth: 1.4)
+                    }
+                }
+            default: break
+            }
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+private struct ThemeStudioView: View {
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("myLifeOS.theme") private var theme = "darkLuxe"
+    @AppStorage("myLifeOS.animalPrint") private var animalPrint = "none"
+    @AppStorage("myLifeOS.appearance") private var appearance = "dark"
+    @AppStorage("myLifeOS.customAccent") private var customAccent = "#E69AB8"
+    @State private var accentColor = Color(red: 0.90, green: 0.60, blue: 0.73)
+    private let themes: [(String, String, Color, Color)] = [
+        ("darkLuxe", "Dark Luxe", Color(red: 0.08, green: 0.06, blue: 0.09), Color(red: 0.90, green: 0.60, blue: 0.73)),
+        ("softLight", "Soft Light", Color(red: 0.95, green: 0.92, blue: 0.87), Color(red: 0.72, green: 0.48, blue: 0.52)),
+        ("plumNoir", "Plum Noir", Color(red: 0.075, green: 0.045, blue: 0.095), Color(red: 0.78, green: 0.64, blue: 0.91)),
+        ("forest", "Forest", Color(red: 0.035, green: 0.075, blue: 0.060), Color(red: 0.68, green: 0.79, blue: 0.61))
+    ]
+    private let prints = ["none", "zebra", "leopard", "cheetah", "snakeskin"]
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Make it yours.").font(.system(size: 34, design: .serif)).foregroundStyle(LifePalette.cream)
+                        Text("Choose a palette, a print, and the atmosphere for your workspace.").font(.subheadline).foregroundStyle(LifePalette.muted)
+                    }
+                    Text("COLOR PALETTE").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(LifePalette.muted)
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                        ForEach(themes, id: \.0) { item in
+                            Button { theme = item.0 } label: {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    RoundedRectangle(cornerRadius: 12).fill(item.2).frame(height: 68)
+                                        .overlay(alignment: .bottomTrailing) { Circle().fill(item.3).frame(width: 28, height: 28).padding(9) }
+                                    HStack {
+                                        Text(item.1).font(.subheadline.weight(.semibold))
+                                        Spacer()
+                                        if theme == item.0 { Image(systemName: "checkmark.circle.fill").foregroundStyle(item.3) }
+                                    }.foregroundStyle(LifePalette.cream)
+                                }.padding(12).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(theme == item.0 ? LifePalette.bronze : .clear, lineWidth: 2))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    Text("ANIMAL PRINT").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(LifePalette.muted)
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                        ForEach(prints, id: \.self) { print in
+                            Button { animalPrint = print } label: {
+                                HStack {
+                                    Text(print == "none" ? "No print" : print.capitalized)
+                                    Spacer()
+                                    if animalPrint == print { Image(systemName: "checkmark.circle.fill") }
+                                }.font(.subheadline.weight(.medium)).foregroundStyle(LifePalette.cream).padding(14).frame(maxWidth: .infinity)
+                                    .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 12))
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(animalPrint == print ? LifePalette.bronze : .clear, lineWidth: 1.5))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    Text("CUSTOM ACCENT").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(LifePalette.muted)
+                    ColorPicker("Accent color", selection: $accentColor, supportsOpacity: false)
+                        .onChange(of: accentColor) { _, value in customAccent = value.hexString }
+                        .padding(14).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 12))
+                    Text("APPEARANCE").font(.caption.weight(.bold)).tracking(1.5).foregroundStyle(LifePalette.muted)
+                    Picker("Appearance", selection: $appearance) {
+                        Text("Dark").tag("dark"); Text("Light").tag("light"); Text("System").tag("system")
+                    }.pickerStyle(.segmented)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("LIVE PREVIEW").font(.caption.weight(.bold)).tracking(1.4).foregroundStyle(LifePalette.muted)
+                        HStack(spacing: 12) {
+                            Image(systemName: "sparkles").font(.title2).foregroundStyle(LifePalette.bronze)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("A little more you").font(.system(.headline, design: .serif)).foregroundStyle(LifePalette.cream)
+                                Text("Your workspace, your way.").font(.caption).foregroundStyle(LifePalette.muted)
+                            }
+                            Spacer()
+                            Image(systemName: "checkmark").foregroundStyle(LifePalette.bronze)
+                        }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                    }
+                }.padding(22)
+            }.background { ZStack { LifePalette.ink.ignoresSafeArea(); ThemePrintOverlay() } }
+                .navigationTitle("Theme Studio").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .onAppear { accentColor = Color(hex: customAccent) ?? accentColor }
+        .preferredColorScheme(appearance == "dark" ? .dark : appearance == "light" ? .light : nil)
+    }
 }
 
 struct ContentView: View {
@@ -33,7 +182,7 @@ struct ContentView: View {
         publishableKey: NativeRuntimeConfiguration.supabasePublishableKey
     )
     @StateObject private var syncCoordinator = NativeWorkspaceSyncCoordinator()
-    @State private var activeSubject: String?
+    @State private var activeSubject: String?\n    @AppStorage("myLifeOS.theme") private var selectedTheme = "darkLuxe"\n    @AppStorage("myLifeOS.animalPrint") private var selectedAnimalPrint = "none"\n    @AppStorage("myLifeOS.appearance") private var selectedAppearance = "dark"\n    @State private var showingThemeStudio = false
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
