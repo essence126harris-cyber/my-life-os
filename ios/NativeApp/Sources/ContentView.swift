@@ -272,6 +272,21 @@ struct ContentView: View {
 
                     sidebarButton(for: .calendar)
                     sidebarButton(for: .roadmap)
+
+                    Divider().overlay(LifePalette.muted.opacity(0.25)).padding(.horizontal, 10).padding(.top, 14)
+                    Button {
+                        showingThemeStudio = true
+                    } label: {
+                        Label("Theme Studio", systemImage: "paintpalette")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(LifePalette.cream)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 13)
+                            .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("workspace.sidebar.themeStudio")
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
@@ -298,12 +313,21 @@ struct ContentView: View {
             .environmentObject(workspace)
             .environmentObject(syncCoordinator)
             .environmentObject(authentication)
-            .background(LifePalette.ink.ignoresSafeArea())
+            .background {
+                ZStack {
+                    LifePalette.ink.ignoresSafeArea()
+                    ThemePrintOverlay()
+                }
+            }
                 .accessibilityIdentifier("workspace.detail")
         }
         .navigationSplitViewStyle(.balanced)
+        .sheet(isPresented: $showingThemeStudio) {
+            ThemeStudioView()
+                .presentationDetents([.large])
+        }
         .tint(LifePalette.bronze)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(selectedAppearance == "dark" ? .dark : selectedAppearance == "light" ? .light : nil)
         .task {
             authentication.startObservingAuthChanges()
             await authentication.restoreSession()
