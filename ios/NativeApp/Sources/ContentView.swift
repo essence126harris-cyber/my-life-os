@@ -1799,6 +1799,7 @@ private struct NativeTradingEducationItem: Identifiable, Codable {
     var url: String
     var topic: String
     var notes: String
+    var creator: String? = nil
     var dateAdded: Date = .now
 }
 
@@ -1939,6 +1940,10 @@ private struct NativeTradingJournalView: View {
                             }
                         } label: { Image(systemName: "ellipsis").foregroundStyle(LifePalette.muted).padding(4) }
                     }
+                    if let creator = item.creator, !creator.isEmpty {
+                        Label(creator, systemImage: "person.crop.circle")
+                            .font(.caption).foregroundStyle(LifePalette.muted)
+                    }
                     if !item.notes.isEmpty { Text(item.notes).font(.subheadline).foregroundStyle(LifePalette.muted) }
                     Link(destination: URL(string: item.url)!) {
                         Label("Watch on YouTube", systemImage: "arrow.up.right.square")
@@ -2068,6 +2073,7 @@ private struct NativeTradingEducationEditor: View {
     @State private var url = ""
     @State private var topic = "Strategy"
     @State private var notes = ""
+    @State private var creator = ""
     @State private var validationMessage: String?
     @State private var titleWasEdited = false
     @State private var isFetchingTitle = false
@@ -2087,7 +2093,19 @@ private struct NativeTradingEducationEditor: View {
         var components = URLComponents(string: "https://www.youtube.com/oembed")!
         components.queryItems = [URLQueryItem(name: "url", value: videoURL.absoluteString), URLQueryItem(name: "format", value: "json")]
         guard let endpoint = components.url else { isFetchingTitle = false; return }
-        Task { do { let (data, _) = try await URLSession.shared.data(from: endpoint); let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any]; let fetched = payload?["title"] as? String; await MainActor.run { if !titleWasEdited, let fetched { title = fetched }; isFetchingTitle = false } } catch { await MainActor.run { isFetchingTitle = false; validationMessage = "Could not fetch the title. Enter it manually." } } }
+        Task { do {
+            let (data, _) = try await URLSession.shared.data(from: endpoint)
+            let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            let fetched = payload?["title"] as? String
+            let author = payload?["author_name"] as? String
+            await MainActor.run {
+                if !titleWasEdited, let fetched { title = fetched }
+                if let author, !author.isEmpty { creator = author }
+                isFetchingTitle = false
+            }
+        } catch {
+            await MainActor.run { isFetchingTitle = false; validationMessage = "Could not fetch video details. Enter the title and channel manually." }
+        } }
     }
 
     var body: some View {
@@ -2096,7 +2114,8 @@ private struct NativeTradingEducationEditor: View {
                 Section("Video details") {
                     TextField("Video title", text: $title).onChange(of: title) { _, _ in titleWasEdited = true }
                     TextField("Paste YouTube URL", text: $url).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().onChange(of: url) { _, value in fetchYouTubeTitle(value) }
-                    if isFetchingTitle { ProgressView("Fetching video title…") }
+                    TextField("Creator / channel", text: $creator)
+                    if isFetchingTitle { ProgressView("Fetching video details…") }
                     Picker("Topic", selection: $topic) {
                         ForEach(["Strategy", "Supply & Demand", "ICC", "Risk Management", "Psychology", "Market Analysis", "Other"], id: \.self) { Text($0) }
                     }
@@ -2116,7 +2135,7 @@ private struct NativeTradingEducationEditor: View {
                             validationMessage = "Enter a title and a valid YouTube link."
                             return
                         }
-                        onSave(NativeTradingEducationItem(title: cleanTitle, url: validURL.absoluteString, topic: topic, notes: notes.trimmingCharacters(in: .whitespacesAndNewlines)))
+                        onSave(NativeTradingEducationItem(title: cleanTitle, url: validURL.absoluteString, topic: topic, notes: notes.trimmingCharacters(in: .whitespacesAndNewlines), creator: creator.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : creator.trimmingCharacters(in: .whitespacesAndNewlines)))
                         dismiss()
                     }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || normalizedURL == nil)
                 }
@@ -2245,8 +2264,8 @@ private struct NativePersonalView: View {
     @State private var goalDetail = ""
     @State private var newNote = ""
     @State private var showingNoteEditor = false
-    @State private var showingImageImporter = false
-    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var selectedPhotos: [PhotosPickerItem] = []
+    @State private var dragOffsets: [UUID: CGSize] = [:]
     @State private var selectedItemID: UUID?
     @State private var importError: String?
     private static let goalKey = "native.personal.goals.v1"
@@ -2315,8 +2334,9 @@ private struct NativePersonalView: View {
                         }.tint(LifePalette.bronze)
                     }
                     HStack(spacing: 9) {
-                        PhotosPicker(selection: $selectedPhoto, matching: .images) { Label("Add from Photos", systemImage: "photo") }
-                        Button { showingImageImporter = true } label: { Label("Import file", systemImage: "folder") }
+                        PhotosPicker(selection: $selectedPhotos, maxSelectionCount: 12, matching: .images, photoLibrary: .shared()) {
+                            Label("Add Photos", systemImage: "photo.on.rectangle.angled")
+                        }
                         Button { showingNoteEditor = true } label: { Label("Add note", systemImage: "text.quote") }
                         Menu {
                             ForEach(["Dream big.", "The life I’m building.", "Soft life, strong boundaries.", "Consistency over perfection."], id: \.self) { phrase in
@@ -2390,17 +2410,20 @@ private struct NativePersonalView: View {
         }
         .background(LifePalette.ink)
         .navigationTitle("Personal")
-        .onChange(of: selectedPhoto) { _, photo in
-            guard let photo else { return }
-            Task { do { if let data = try await photo.loadTransferable(type: Data.self) { await MainActor.run { addImage(data) } } } catch { await MainActor.run { importError = "The selected photo could not be imported." } }; await MainActor.run { selectedPhoto = nil } }
-        }
-        .fileImporter(isPresented: $showingImageImporter, allowedContentTypes: [.image], allowsMultipleSelection: false) { result in
-            do {
-                guard let url = try result.get().first else { return }
-                let accessed = url.startAccessingSecurityScopedResource()
-                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                addImage(try Data(contentsOf: url))
-            } catch { importError = "The selected image could not be imported." }
+        .onChange(of: selectedPhotos) { _, photos in
+            guard !photos.isEmpty else { return }
+            Task {
+                for photo in photos {
+                    do {
+                        if let data = try await photo.loadTransferable(type: Data.self) {
+                            await MainActor.run { addImage(data) }
+                        }
+                    } catch {
+                        await MainActor.run { importError = "One of the selected photos could not be imported." }
+                    }
+                }
+                await MainActor.run { selectedPhotos = [] }
+            }
         }
         .sheet(isPresented: $showingNoteEditor) {
             NavigationStack {
@@ -2445,12 +2468,23 @@ private struct NativePersonalView: View {
         .background(selected ? LifePalette.bronze.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? LifePalette.bronze : .clear, lineWidth: 1))
         .rotationEffect(.degrees(item.rotation))
-        .position(x: item.x, y: item.y)
+        .position(x: item.x + (dragOffsets[item.id]?.width ?? 0), y: item.y + (dragOffsets[item.id]?.height ?? 0))
         .onTapGesture { selectedItemID = item.id }
-        .gesture(DragGesture(minimumDistance: 4).onChanged { _ in selectedItemID = item.id }.onEnded { value in
-            let moved = NativeVisionBoardItem(id: item.id, board: item.board, text: item.text, imageData: item.imageData, x: min(650, max(item.width / 2 + 8, item.x + value.translation.width)), y: min(570, max(item.height / 2 + 8, item.y + value.translation.height)), width: item.width, height: item.height, rotation: item.rotation)
-            update(moved)
-        })
+        .gesture(DragGesture(minimumDistance: 2)
+            .onChanged { value in
+                selectedItemID = item.id
+                dragOffsets[item.id] = value.translation
+            }
+            .onEnded { value in
+                let moved = NativeVisionBoardItem(
+                    id: item.id, board: item.board, text: item.text, imageData: item.imageData,
+                    x: min(650, max(item.width / 2 + 8, item.x + value.translation.width)),
+                    y: min(570, max(item.height / 2 + 8, item.y + value.translation.height)),
+                    width: item.width, height: item.height, rotation: item.rotation
+                )
+                update(moved)
+                dragOffsets[item.id] = nil
+            })
     }
 }
 
@@ -3419,7 +3453,7 @@ private struct NativePlannerView: View {
                 ForEach(Array(days.enumerated()), id: \.offset) { _, date in
                     if let date {
                         dayCell(date)
-                    } else { Color.clear.frame(height: 42) }
+                    } else { Color.clear.frame(height: 88) }
                 }
             }
         }
@@ -3429,20 +3463,39 @@ private struct NativePlannerView: View {
     private func dayCell(_ date: Date) -> some View {
         let selected = cal.isDate(date, inSameDayAs: selectedDay)
         let today = cal.isDateInToday(date)
-        let marked = workspace.calendarEntries.contains { cal.isDate($0.date, inSameDayAs: date) }
+        let dayEvents = workspace.calendarEntries
+            .filter { cal.isDate($0.date, inSameDayAs: date) }
+            .sorted { $0.date < $1.date }
         return Button { selectedDay = cal.startOfDay(for: date) } label: {
-            VStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(date.formatted(.dateTime.day()))
                     .font(.subheadline.weight(selected || today ? .semibold : .regular))
                     .foregroundStyle(selected ? LifePalette.ink : LifePalette.cream)
-                Circle().fill(marked ? (selected ? LifePalette.ink : LifePalette.rose) : .clear)
-                    .frame(width: 4, height: 4)
+                ForEach(Array(dayEvents.prefix(2))) { event in
+                    Text(event.title)
+                        .font(.system(size: 9, weight: .medium))
+                        .lineLimit(1).truncationMode(.tail)
+                        .foregroundStyle(selected ? LifePalette.ink : LifePalette.cream)
+                        .padding(.horizontal, 4).padding(.vertical, 3)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(selected ? LifePalette.ink.opacity(0.12) : LifePalette.rose.opacity(0.22),
+                                    in: RoundedRectangle(cornerRadius: 4))
+                }
+                if dayEvents.count > 2 {
+                    Text("+\(dayEvents.count - 2) more")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(selected ? LifePalette.ink : LifePalette.bronze)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
             }
-            .frame(maxWidth: .infinity).frame(height: 42)
+            .padding(5)
+            .frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
             .background(selected ? LifePalette.bronze : (today ? LifePalette.panelRaised : .clear),
                         in: RoundedRectangle(cornerRadius: 10))
         }
-        .buttonStyle(.plain).accessibilityLabel(date.formatted(date: .complete, time: .omitted))
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(date.formatted(date: .complete, time: .omitted)), \(dayEvents.map(\.title).joined(separator: ", "))")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
