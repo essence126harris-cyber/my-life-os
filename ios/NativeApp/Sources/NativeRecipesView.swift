@@ -183,7 +183,7 @@ struct NativeWeeklyMealPlannerView: View {
  @AppStorage("my-life-os.native.recipes.meals.v1") private var mealsJSON = "[]"
  @AppStorage("native.groceries.list.v1") private var groceriesJSON = "[]"
  @AppStorage("native.kroger.pendingIngredientBatch.v1") private var pendingKrogerIngredientsJSON = "[]"
- @AppStorage("native.kroger.pendingIngredientBatch.v1") private var pendingKrogerIngredientsJSON = "[]"
+
  @State private var weekAnchor = Calendar.current.startOfDay(for: .now)
  @State private var selectedDate = Calendar.current.startOfDay(for: .now)
  @State private var selectedSlot = "Dinner"
