@@ -220,11 +220,13 @@ struct NativeGroceriesView: View {
         .onChange(of: pendingIngredientBatchJSON) { _ in
             Task { await processPendingIngredientBatch() }
         }
+        .onChange(of: storeID) { _ in Task { await processPendingIngredientBatch() } }
         .onChange(of: sharedItemsJSON) { newValue in syncSharedGroceryList(newValue) }
         .onReceive(authentication.$state) { state in
             if case .signedIn = state {
                 Task {
                     await refreshKrogerStatus()
+                    await processPendingIngredientBatch()
                     if pendingKrogerConnect {
                         pendingKrogerConnect = false
                         showNativeSignIn = false
@@ -348,7 +350,11 @@ struct NativeGroceriesView: View {
     private func handleKrogerCallback(_ url:URL) {
         guard url.scheme=="mylifeos",url.host=="kroger",url.path=="/callback" else{return}
         let status=URLComponents(url:url,resolvingAgainstBaseURL:false)?.queryItems?.first(where:{$0.name=="status"})?.value
-        Task { await refreshKrogerStatus(); if status != "connected" { self.error="Kroger sign-in did not complete. Please try again." } }
+        Task {
+            await refreshKrogerStatus()
+            if status == "connected" { await processPendingIngredientBatch() }
+            else { self.error="Kroger sign-in did not complete. Please try again." }
+        }
     }
     private struct KrogerStatus:Decodable { let connected:Bool }
 
