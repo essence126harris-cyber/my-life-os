@@ -169,9 +169,6 @@ private struct TodayView: View {
 
     private var outstandingTasks: [NativeTask] { workspace.tasks.filter { !$0.isComplete } }
 
-    @State private var heartSprinkleID = UUID()
-    @State private var showHeartSprinkle = true
-
     var body: some View {
         ZStack(alignment: .top) {
             ScrollView {
@@ -210,18 +207,6 @@ private struct TodayView: View {
         }
         .background(LifePalette.ink)
         .accessibilityIdentifier("dashboard.scroll")
-            if showHeartSprinkle {
-                TodayHeartSprinkleView(animationID: heartSprinkleID) {
-                    showHeartSprinkle = false
-                }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-                .transition(.opacity)
-            }
-        }
-        .onAppear {
-            heartSprinkleID = UUID()
-            showHeartSprinkle = true
         }
         .navigationTitle("Today")
         .task { loadThisWeekAppleCalendarEvents() }
@@ -514,63 +499,6 @@ private struct TodayView: View {
 }
 
 
-private struct TodayHeartSprinkleView: View {
-    let animationID: UUID
-    let onFinished: () -> Void
-    @State private var startedAt: Date?
-    @State private var timerTask: Task<Void, Never>?
-
-    private let hearts: [HeartParticle] = (0..<22).map { index in
-        HeartParticle(
-            x: CGFloat((index * 47 + 13) % 97) / 100,
-            delay: Double(index % 7) * 0.13,
-            duration: 2.8 + Double(index % 5) * 0.24,
-            size: 10 + CGFloat(index % 4) * 4,
-            drift: CGFloat((index % 5) - 2) * 18,
-            rotation: Double((index % 7) - 3) * 12
-        )
-    }
-
-    var body: some View {
-        GeometryReader { geometry in
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: startedAt == nil)) { timeline in
-                let elapsed = startedAt.map { timeline.date.timeIntervalSince($0) } ?? 0
-                ZStack(alignment: .topLeading) {
-                    ForEach(Array(hearts.enumerated()), id: \.offset) { _, heart in
-                        let progress = min(1, max(0, (elapsed - heart.delay) / heart.duration))
-                        Image(systemName: "heart.fill")
-                            .font(.system(size: heart.size, weight: .regular))
-                            .foregroundStyle([LifePalette.rose, LifePalette.lavender, Color(red: 1, green: 0.72, blue: 0.82)][Int(heart.size) % 3].opacity(1 - progress * 0.35))
-                            .rotationEffect(.degrees(heart.rotation + progress * 80))
-                            .position(
-                                x: geometry.size.width * heart.x + heart.drift * progress,
-                                y: -24 + (geometry.size.height + 70) * progress
-                            )
-                            .opacity(progress > 0 && progress < 1 ? min(1, progress * 4) : 0)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .onChange(of: timeline.date) { _, _ in
-                    if elapsed > 4.8 { onFinished() }
-                }
-            }
-        }
-        .task(id: animationID) {
-            startedAt = .now
-            try? await Task.sleep(for: .seconds(5))
-            onFinished()
-        }
-    }
-}
-
-private struct HeartParticle {
-    let x: CGFloat
-    let delay: Double
-    let duration: Double
-    let size: CGFloat
-    let drift: CGFloat
-    let rotation: Double
-}
 
 
 private struct TodayAppleCalendarEvent: Identifiable {
