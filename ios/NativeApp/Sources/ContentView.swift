@@ -71,7 +71,7 @@ private enum AnimalPrintAssets {
         }
         let width = cgImage.width / 2
         let height = cgImage.height / 3
-        let rect = CGRect(x: column * width, y: row * height, width: width, height: height)
+        let rect = CGRect(x: CGFloat(column * width), y: CGFloat(row * height), width: CGFloat(width), height: CGFloat(height))
         guard let cropped = cgImage.cropping(to: rect) else { return source }
         return UIImage(cgImage: cropped, scale: source.scale, orientation: source.imageOrientation)
     }
