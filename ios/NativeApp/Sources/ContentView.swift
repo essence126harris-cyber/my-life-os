@@ -1685,25 +1685,65 @@ private struct NativeMoneyView: View {
                     importMessage = "This PDF has no selectable text. Scanned statements need OCR before they can be imported."
                     return
                 }
-                let currencyPattern = #"(?m)^(.{2,90}?)\\s+(-?\\$?\\s?[0-9,]+\\.\\d{2})\\s*$"#
-                let regex = try NSRegularExpression(pattern: currencyPattern)
-                let ns = text as NSString
-                var parsed: [NativeMoneyTransaction] = []
-                for match in regex.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-                    let description = ns.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
-                    let amountText = ns.substring(with: match.range(at: 2)).replacingOccurrences(of: "$", with: "").replacingOccurrences(of: ",", with: "").replacingOccurrences(of: " ", with: "")
-                    guard let amount = Decimal(string: amountText), amount != 0,
-                          !description.lowercased().contains("beginning balance"),
-                          !description.lowercased().contains("ending balance") else { continue }
-                    let lower = description.lowercased()
-                    let category = ["kroger", "grocery", "market"].contains(where: lower.contains) ? "Groceries"
-                        : ["gas", "fuel", "shell", "exxon"].contains(where: lower.contains) ? "Transportation"
-                        : ["rent", "mortgage"].contains(where: lower.contains) ? "Housing"
-                        : ["electric", "water", "utility", "phone", "internet"].contains(where: lower.contains) ? "Utilities"
-                        : ["restaurant", "cafe", "coffee", "starbucks"].contains(where: lower.contains) ? "Dining" : "Other"
-                    parsed.append(NativeMoneyTransaction(date: .now, title: description, category: category, amount: abs(amount), notes: "Imported from PDF bank statement; verify date"))
+                let lines = text.components(separatedBy: .newlines)
+                let periodPattern = #"(?i)([A-Z][a-z]+)\\s+(\\d{1,2}),\\s+(\\d{4})\\s+through\\s+([A-Z][a-z]+)\\s+(\\d{1,2}),\\s+(\\d{4})"#
+                let periodRegex = try NSRegularExpression(pattern: periodPattern)
+                let nsText = text as NSString
+                let periodMatch = periodRegex.firstMatch(in: text, range: NSRange(location: 0, length: nsText.length))
+                let periodStart: Date? = periodMatch.flatMap { match in
+                    let value = nsText.substring(with: match.range(at: 1)) + " " + nsText.substring(with: match.range(at: 2)) + " " + nsText.substring(with: match.range(at: 3))
+                    let formatter = DateFormatter()
+                    formatter.locale = Locale(identifier: "en_US_POSIX")
+                    formatter.dateFormat = "MMMM d yyyy"
+                    return formatter.date(from: value)
                 }
-                guard !parsed.isEmpty else { importMessage = "I couldn't identify transactions in this PDF. Try a text-based statement or export it as CSV."; return }
+                let periodEnd: Date? = periodMatch.flatMap { match in
+                    let value = nsText.substring(with: match.range(at: 4)) + " " + nsText.substring(with: match.range(at: 5)) + " " + nsText.substring(with: match.range(at: 6))
+                    let formatter = DateFormatter()
+                    formatter.locale = Locale(identifier: "en_US_POSIX")
+                    formatter.dateFormat = "MMMM d yyyy"
+                    return formatter.date(from: value)
+                }
+                let rowPattern = #"^\\s*(\\d{2}/\\d{2})\\s+(.+?)\\s+(-?\\$?[\\d,]+\\.\\d{2})\\s+(-?\\$?[\\d,]+\\.\\d{2})\\s*$"#
+                let rowRegex = try NSRegularExpression(pattern: rowPattern)
+                var parsed: [NativeMoneyTransaction] = []
+                var seen = Set<String>()
+                for line in lines {
+                    let nsLine = line as NSString
+                    guard let match = rowRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) else { continue }
+                    let dateText = nsLine.substring(with: match.range(at: 1))
+                    let description = nsLine.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespacesAndNewlines)
+                    let amountText = nsLine.substring(with: match.range(at: 3)).replacingOccurrences(of: "$", with: "").replacingOccurrences(of: ",", with: "")
+                    guard let statementAmount = Decimal(string: amountText), statementAmount != 0 else { continue }
+                    let lower = description.lowercased()
+                    guard !lower.contains("beginning balance"), !lower.contains("ending balance"),
+                          !lower.contains("total deposits"), !lower.contains("total withdrawals") else { continue }
+                    let formatter = DateFormatter()
+                    formatter.locale = Locale(identifier: "en_US_POSIX")
+                    formatter.dateFormat = "MM/dd/yyyy"
+                    let parts = dateText.split(separator: "/").compactMap { Int($0) }
+                    guard parts.count == 2 else { continue }
+                    let years = Array(Set([periodStart, periodEnd].compactMap { $0 }.map { Calendar.current.component(.year, from: $0) } + [Calendar.current.component(.year, from: .now)]))
+                    let candidates = years.compactMap { formatter.date(from: String(format: "%02d/%02d/%04d", parts[0], parts[1], $0)) }
+                    let transactionDate = candidates.first(where: { date in
+                        (periodStart == nil || date >= periodStart!) && (periodEnd == nil || date <= periodEnd!)
+                    }) ?? candidates.first ?? .now
+                    let key = dateText + "|" + description + "|" + amountText
+                    guard seen.insert(key).inserted else { continue }
+                    let isDeposit = statementAmount > 0
+                    let category = isDeposit ? "Income"
+                        : ["kroger", "grocery", "market"].contains(where: lower.contains) ? "Groceries"
+                        : ["gas", "fuel", "shell", "exxon", "amoco"].contains(where: lower.contains) ? "Transportation"
+                        : ["rent", "mortgage", "zelle payment to"].contains(where: lower.contains) ? "Housing"
+                        : ["electric", "water", "utility", "phone", "internet", "domenergysc"].contains(where: lower.contains) ? "Utilities"
+                        : ["restaurant", "cafe", "coffee", "starbucks", "mcdonald", "sonic", "raising cane", "food spot"].contains(where: lower.contains) ? "Dining"
+                        : ["cvs", "walmart", "academy", "j crew"].contains(where: lower.contains) ? "Shopping" : "Other"
+                    parsed.append(NativeMoneyTransaction(date: transactionDate, title: description, category: category, amount: abs(statementAmount), notes: isDeposit ? "Deposit imported from bank statement" : "Imported from bank statement"))
+                }
+                guard !parsed.isEmpty else {
+                    importMessage = "No transaction rows were found. Make sure the PDF has selectable text and shows transaction dates, descriptions, amounts, and balances."
+                    return
+                }
                 pendingImportedTransactions = parsed
                 return
             }
