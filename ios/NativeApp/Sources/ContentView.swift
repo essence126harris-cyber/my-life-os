@@ -66,7 +66,7 @@ private enum AnimalPrintAssets {
         switch style {
         case "cheetah": column = 1; row = 0
         case "leopard": column = 0; row = 1
-        case "tiger": column = 0; row = 2
+        case "snakeskin": column = 0; row = 0
         default: return nil
         }
         let width = cgImage.width / 2
@@ -85,7 +85,7 @@ private struct ThemePrintOverlay: View {
                 Image(uiImage: texture)
                     .resizable()
                     .scaledToFill()
-                    .opacity(0.20)
+                    .opacity(0.30)
                     .clipped()
             }
         }
@@ -108,7 +108,7 @@ private struct ThemeStudioView: View {
         ("plumNoir", "Plum Noir", Color(red: 0.075, green: 0.045, blue: 0.095), Color(red: 0.78, green: 0.64, blue: 0.91)),
         ("forest", "Forest", Color(red: 0.035, green: 0.075, blue: 0.060), Color(red: 0.68, green: 0.79, blue: 0.61))
     ]
-    private let prints = ["none", "zebra", "leopard", "cheetah", "tiger"]
+    private let prints = ["none", "zebra", "leopard", "cheetah", "snakeskin"]
     private let gridColumns = [GridItem(.flexible()), GridItem(.flexible())]
 
     var body: some View {
