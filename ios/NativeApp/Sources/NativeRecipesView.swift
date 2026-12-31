@@ -192,6 +192,7 @@ struct NativeWeeklyMealPlannerView: View {
 
  private let calendar = Calendar.current
  private let slots = ["Breakfast", "Lunch", "Dinner", "Snack"]
+ private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
  private var meals: [PlannedRecipe] {
   (try? JSONDecoder().decode([PlannedRecipe].self, from: Data(mealsJSON.utf8))) ?? []
  }
@@ -218,76 +219,141 @@ struct NativeWeeklyMealPlannerView: View {
   let dates = Set(weekDays.map(stamp))
   return meals.filter { dates.contains($0.date) }
  }
+ private var selectedRecipe: NativeRecipe? {
+  RecipeData.all.first { $0.id == selectedRecipeID && $0.category.caseInsensitiveCompare(selectedSlot) == .orderedSame }
+ }
  var body: some View {
-  VStack(alignment: .leading, spacing: 15) {
-   HStack {
-    VStack(alignment: .leading, spacing: 4) {
-     Text("THIS WEEK’S MEALS").font(.caption2.weight(.semibold)).tracking(1.7).foregroundStyle(LifePalette.bronze)
-     Text("\(weekMeals.count) planned").font(.system(size: 24, design: .serif)).foregroundStyle(LifePalette.cream)
-    }
+  VStack(alignment: .leading, spacing: 16) {
+   HStack(alignment: .firstTextBaseline) {
+    Text("This week’s meals")
+     .font(.system(size: 25, weight: .semibold, design: .serif))
+     .foregroundStyle(LifePalette.cream)
     Spacer()
-    Button { shiftWeek(-1) } label: { Image(systemName: "chevron.left").frame(width: 34, height: 34).background(LifePalette.panelRaised, in: Circle()) }.accessibilityLabel("Previous meal-planning week")
-    Button { shiftWeek(1) } label: { Image(systemName: "chevron.right").frame(width: 34, height: 34).background(LifePalette.panelRaised, in: Circle()) }.accessibilityLabel("Next meal-planning week")
+    Text("\(weekMeals.count) planned")
+     .font(.subheadline.weight(.medium))
+     .foregroundStyle(LifePalette.muted)
    }
-   HStack(spacing: 6) {
+   VStack(alignment: .leading, spacing: 10) {
+    Text("CHOOSE A DATE IN YOUR WEEK")
+     .font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(LifePalette.muted)
+    DatePicker("Selected date", selection: $selectedDate, displayedComponents: .date)
+     .datePickerStyle(.compact)
+     .tint(LifePalette.bronze)
+     .onChange(of: selectedDate) { value in
+      if !weekDays.contains(where: { calendar.isDate($0, inSameDayAs: value) }) {
+       weekAnchor = value
+      }
+     }
+    ScrollView(.horizontal, showsIndicators: false) {
+     HStack(spacing: 7) {
+      ForEach(weekDays, id: \.self) { day in
+       let active = calendar.isDate(day, inSameDayAs: selectedDate)
+       Button { selectedDate = day } label: {
+        VStack(spacing: 3) {
+         Text(day.formatted(.dateTime.weekday(.abbreviated)))
+          .font(.caption2.weight(.medium))
+         Text(day.formatted(.dateTime.month(.abbreviated).day()))
+          .font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(active ? LifePalette.ink : LifePalette.cream)
+        .padding(.horizontal, 12).padding(.vertical, 9)
+        .background(active ? LifePalette.bronze : LifePalette.panelRaised, in: Capsule())
+       }.buttonStyle(.plain)
+      }
+     }
+    }
+    HStack(spacing: 7) {
+     ForEach(slots, id: \.self) { slot in
+      let active = selectedSlot == slot
+      Button { selectedSlot = slot; selectedRecipeID = "" } label: {
+       Text(slot)
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(active ? LifePalette.ink : LifePalette.cream)
+        .padding(.horizontal, 13).padding(.vertical, 8)
+        .background(active ? LifePalette.bronze : LifePalette.panelRaised, in: Capsule())
+      }.buttonStyle(.plain)
+     }
+    }
+   }
+   VStack(alignment: .leading, spacing: 10) {
+    Text("CHOOSE A RECIPE")
+     .font(.caption.weight(.semibold)).tracking(1.2).foregroundStyle(LifePalette.muted)
+    Picker("Select a recipe", selection: $selectedRecipeID) {
+     Text("Select a recipe…").tag("")
+     ForEach(RecipeData.all.filter { $0.category.caseInsensitiveCompare(selectedSlot) == .orderedSame }) { recipe in
+      Text(recipe.name).tag(recipe.id)
+     }
+    }
+    .pickerStyle(.menu)
+    .tint(LifePalette.cream)
+    .padding(.horizontal, 12).padding(.vertical, 5)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 10))
+    Button(action: addSelectedRecipe) {
+     Label("Add to this week", systemImage: "calendar.badge.plus")
+      .font(.subheadline.weight(.semibold))
+      .foregroundStyle(LifePalette.ink)
+      .padding(.horizontal, 17).padding(.vertical, 12)
+      .background(LifePalette.bronze, in: RoundedRectangle(cornerRadius: 11))
+    }
+    .buttonStyle(.plain)
+    .disabled(selectedRecipe == nil)
+    .opacity(selectedRecipe == nil ? 0.55 : 1)
+   }
+   Text("Each day can include breakfast, lunch, dinner, and snacks. Your recipe dropdown uses the same listings as your Recipes library.")
+    .font(.caption).foregroundStyle(LifePalette.muted)
+   LazyVGrid(columns: columns, spacing: 12) {
     ForEach(weekDays, id: \.self) { day in
-     let isSelected = calendar.isDate(day, inSameDayAs: selectedDate)
-     Button { selectedDate = day } label: {
-      VStack(spacing: 5) {
-       Text(day.formatted(.dateTime.weekday(.narrow))).font(.caption2.weight(.semibold))
-       Text(day.formatted(.dateTime.day())).font(.subheadline.weight(.semibold))
-       Circle().fill(slots.contains { planned(day, $0) != nil } ? (isSelected ? LifePalette.ink : LifePalette.rose) : .clear).frame(width: 4, height: 4)
-      }
-      .foregroundStyle(isSelected ? LifePalette.ink : LifePalette.cream)
-      .frame(maxWidth: .infinity).frame(height: 57)
-      .background(isSelected ? LifePalette.bronze : LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 10))
-     }.buttonStyle(.plain).accessibilityLabel(day.formatted(date: .complete, time: .omitted))
+     dayMealCard(day)
     }
    }
-   VStack(alignment: .leading, spacing: 9) {
-    Text(selectedDate.formatted(.dateTime.weekday(.wide).month(.wide).day())).font(.headline).foregroundStyle(LifePalette.cream)
-    ForEach(slots, id: \.self) { slot in
-     HStack(spacing: 10) {
-      Text(slot.uppercased()).font(.system(size: 9, weight: .bold)).tracking(0.8).foregroundStyle(LifePalette.bronze).frame(width: 74, alignment: .leading)
-      if let meal = planned(selectedDate, slot) {
-       Text(meal.name).font(.subheadline).foregroundStyle(LifePalette.cream).lineLimit(2)
-       Spacer(minLength: 4)
-       Button(role: .destructive) { remove(meal) } label: { Image(systemName: "xmark.circle").foregroundStyle(LifePalette.muted) }.accessibilityLabel("Remove \(slot) meal")
-      } else {
-       Text("Not planned").font(.subheadline).foregroundStyle(LifePalette.muted)
-       Spacer()
-       Button { selectedSlot = slot; selectedRecipeID = ""; showingRecipePicker = true } label: { Image(systemName: "plus.circle").foregroundStyle(LifePalette.bronze) }.accessibilityLabel("Add \(slot)")
-      }
-     }.padding(.vertical, 5)
-    }
-   }.padding(14).background(LifePalette.panelRaised.opacity(0.65), in: RoundedRectangle(cornerRadius: 12))
-   HStack(spacing: 10) {
-    Button { selectedSlot = "Dinner"; selectedRecipeID = ""; showingRecipePicker = true } label: { Label("Add a meal", systemImage: "plus").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(12).background(LifePalette.bronze, in: RoundedRectangle(cornerRadius: 10)).foregroundStyle(LifePalette.ink) }
-    Button(action: addWeekGroceries) { Label("Send ingredients to Groceries", systemImage: "basket").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(12).background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 10)).foregroundStyle(LifePalette.cream) }
+   Button(action: addWeekGroceries) {
+    Label("Send ingredients to Groceries", systemImage: "basket")
+     .font(.subheadline.weight(.semibold))
+     .foregroundStyle(LifePalette.cream)
+     .frame(maxWidth: .infinity).padding(12)
+     .background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 10))
    }
+   .buttonStyle(.plain)
   }
   .padding(20).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
   .accessibilityIdentifier("planner.weeklyMeals")
-  .sheet(isPresented: $showingRecipePicker) {
-   NavigationStack {
-    List {
-     Section("Choose \(selectedSlot.lowercased())") {
-      ForEach(RecipeData.all.filter { $0.category.caseInsensitiveCompare(selectedSlot) == .orderedSame }) { recipe in
-       Button {
-        add(recipe)
-        showingRecipePicker = false
-       } label: {
-        VStack(alignment: .leading, spacing: 3) {
-         Text(recipe.name).foregroundStyle(.primary)
-         Text("\(recipe.cuisine) · \(recipe.time)").font(.caption).foregroundStyle(.secondary)
-        }
-       }
+ }
+ private func dayMealCard(_ day: Date) -> some View {
+  VStack(alignment: .leading, spacing: 12) {
+   HStack {
+    Text(day.formatted(.dateTime.weekday(.abbreviated)).uppercased())
+     .font(.caption.weight(.semibold)).tracking(1.1).foregroundStyle(LifePalette.muted)
+    Spacer()
+    Text(day.formatted(.dateTime.month(.abbreviated).day()).uppercased())
+     .font(.caption2.weight(.medium)).foregroundStyle(LifePalette.muted)
+   }
+   ForEach(slots, id: \.self) { slot in
+    VStack(alignment: .leading, spacing: 4) {
+     if let meal = planned(day, slot) {
+      HStack(alignment: .firstTextBaseline, spacing: 3) {
+       Text("\(slot):").font(.caption.weight(.semibold)).foregroundStyle(LifePalette.cream)
+       Text(meal.name).font(.caption).foregroundStyle(LifePalette.muted).fixedSize(horizontal: false, vertical: true)
+       Spacer(minLength: 0)
+       Button { remove(meal) } label: {
+        Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(LifePalette.bronze)
+       }.buttonStyle(.plain).accessibilityLabel("Remove \(slot) on \(day.formatted(date: .abbreviated, time: .omitted))")
       }
+     } else {
+      Text("\(slot): Not planned").font(.caption).foregroundStyle(LifePalette.muted)
      }
-    }.navigationTitle("Choose a recipe")
-     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingRecipePicker = false } } }
-   }.preferredColorScheme(.dark)
+    }
+   }
   }
+  .padding(14)
+  .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
+  .background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 14))
+  .overlay(RoundedRectangle(cornerRadius: 14).stroke(LifePalette.bronze.opacity(0.10), lineWidth: 1))
+ }
+ private func addSelectedRecipe() {
+  guard let recipe = selectedRecipe else { return }
+  add(recipe)
+  selectedRecipeID = ""
  }
  private func shiftWeek(_ amount: Int) {
   guard let next = calendar.date(byAdding: .weekOfYear, value: amount, to: weekStart) else { return }
@@ -308,10 +374,8 @@ struct NativeWeeklyMealPlannerView: View {
   var items = (try? JSONDecoder().decode([NativeGroceryItem].self, from: Data(groceriesJSON.utf8))) ?? []
   let ids = Set(weekMeals.map(\.recipeID))
   let ingredients = RecipeData.all.filter { ids.contains($0.id) }.flatMap(\.ingredients)
-  var added = 0
   for ingredient in Set(ingredients) where !items.contains(where: { $0.name.localizedCaseInsensitiveCompare(ingredient) == .orderedSame }) {
    items.append(NativeGroceryItem(name: ingredient))
-   added += 1
   }
   groceriesJSON = encode(items)
   pendingKrogerIngredientsJSON = encode(Array(Set(ingredients)))
@@ -320,7 +384,6 @@ struct NativeWeeklyMealPlannerView: View {
   String(data: (try? JSONEncoder().encode(value)) ?? Data("[]".utf8), encoding: .utf8) ?? "[]"
  }
 }
-
 
 /// Loads the original recipe site's Open Graph image and keeps a local copy for offline viewing.
 private struct RecipeSourceImage: View {
