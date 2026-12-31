@@ -204,10 +204,27 @@ private struct YouTubeEmbedView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {
-        guard let url = URL(string: "https://www.youtube.com/embed/\\(videoID)?playsinline=1&rel=0&origin=https%3A%2F%2Fwww.youtube.com") else { return }
+        // YouTube requires each embedded-player client to identify its app.
+        // Use the iOS bundle identifier as the HTTPS referrer, as documented
+        // for WKWebView integrations in YouTube's API Services requirements.
+        guard let bundleIdentifier = Bundle.main.bundleIdentifier,
+              !bundleIdentifier.isEmpty else { return }
+        let appReferrer = "https://\\(bundleIdentifier.lowercased())"
+
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "www.youtube.com"
+        components.path = "/embed/\\(videoID)"
+        components.queryItems = [
+            URLQueryItem(name: "playsinline", value: "1"),
+            URLQueryItem(name: "rel", value: "0"),
+            URLQueryItem(name: "origin", value: appReferrer)
+        ]
+        guard let url = components.url else { return }
         guard view.url?.absoluteString != url.absoluteString else { return }
+
         var request = URLRequest(url: url)
-        request.setValue("https://www.youtube.com/", forHTTPHeaderField: "Referer")
+        request.setValue(appReferrer, forHTTPHeaderField: "Referer")
         view.load(request)
     }
 }
