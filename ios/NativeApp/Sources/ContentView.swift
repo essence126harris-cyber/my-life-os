@@ -2159,6 +2159,117 @@ private struct NativeTradingEducationItem: Identifiable, Codable {
     var dateAdded: Date = .now
 }
 
+private struct NativeEconomicEvent: Decodable, Identifiable {
+ let date: String
+ let country: String?
+ let title: String?
+ let name: String?
+ let impact: String?
+ var id: String { date + (title ?? name ?? "") }
+ var label: String { title ?? name ?? "Economic event" }
+ var level: String { (impact ?? "Low").uppercased() }
+ var time: Date? {
+  let f = ISO8601DateFormatter()
+  f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+  if let d = f.date(from: date) { return d }
+  f.formatOptions = [.withInternetDateTime]
+  return f.date(from: date)
+ }
+}
+private struct NativeEconomicCalendarView: View {
+ @State private var events: [NativeEconomicEvent] = []
+ @State private var loading = false
+ @State private var failed = false
+ @State private var updated: Date?
+ @State private var allCurrencies = false
+ private let url = URL(string: "https://nfs.faireconomy.media/ff_calendar_thisweek.json")!
+ private var today: [NativeEconomicEvent] {
+  events.filter { item in
+   guard let date = item.time else { return false }
+   var cal = Calendar(identifier: .gregorian)
+   cal.timeZone = TimeZone(identifier: "America/New_York") ?? .current
+   return cal.isDateInToday(date) && (allCurrencies || item.country == "USD" || item.country == nil)
+  }.sorted { ($0.time ?? .distantFuture) < ($1.time ?? .distantFuture) }
+ }
+ private var nextHigh: NativeEconomicEvent? {
+  today.first { $0.level == "HIGH" && ($0.time ?? .distantPast) >= Date() }
+ }
+ var body: some View {
+  VStack(alignment: .leading, spacing: 14) {
+   HStack {
+    VStack(alignment: .leading, spacing: 4) {
+     Text("LUXE ECONOMIC CALENDAR").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
+     Text(Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())).font(.system(size: 25, design: .serif)).foregroundStyle(LifePalette.cream)
+    }
+    Spacer()
+    Button { Task { await refresh() } } label: {
+     if loading { ProgressView().tint(LifePalette.bronze) }
+     else { Label("Refresh", systemImage: "arrow.clockwise").font(.caption.weight(.semibold)) }
+    }.tint(LifePalette.bronze).disabled(loading)
+   }
+   Toggle("Show all currencies", isOn: $allCurrencies).font(.subheadline).tint(LifePalette.bronze)
+   if let item = nextHigh, let date = item.time, date.timeIntervalSinceNow <= 1800 {
+    Label("HIGH-IMPACT NEWS SOON · " + item.label, systemImage: "exclamationmark.triangle.fill")
+     .font(.subheadline.weight(.semibold)).foregroundStyle(LifePalette.rose)
+     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
+     .background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 10))
+   }
+   HStack(spacing: 12) { key("HIGH", LifePalette.rose); key("MEDIUM", LifePalette.bronze); key("LOW", LifePalette.muted) }
+   if loading && events.isEmpty {
+    ProgressView("Loading economic events…").tint(LifePalette.bronze).padding()
+   } else if failed && events.isEmpty {
+    VStack(alignment: .leading, spacing: 8) {
+     Label("Calendar unavailable", systemImage: "wifi.slash").foregroundStyle(LifePalette.cream)
+     Text("Check your connection and try again.").font(.caption).foregroundStyle(LifePalette.muted)
+     Button("Try again") { Task { await refresh() } }.tint(LifePalette.bronze)
+    }.padding(14).background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 10))
+   } else if today.isEmpty {
+    Text("No medium or high-impact USD events scheduled for today.").font(.subheadline).foregroundStyle(LifePalette.muted)
+   } else {
+    ForEach(today) { item in row(item) }
+   }
+   Text(updated.map { "Updated " + $0.formatted(date: .omitted, time: .shortened) + " · Eastern Time" } ?? "Event times shown in Eastern Time.")
+    .font(.caption2).foregroundStyle(LifePalette.muted)
+  }
+  .padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
+  .task { await refresh() }
+ }
+ private func key(_ name: String, _ color: Color) -> some View {
+  HStack(spacing: 5) { Circle().fill(color).frame(width: 7,height: 7); Text(name).font(.system(size: 9,weight: .bold)).foregroundStyle(color) }
+ }
+ private func row(_ item: NativeEconomicEvent) -> some View {
+  let color: Color = item.level == "HIGH" ? LifePalette.rose : item.level == "MEDIUM" ? LifePalette.bronze : LifePalette.muted
+  let past = (item.time ?? .distantFuture) < Date()
+  return HStack {
+   Circle().fill(past ? LifePalette.muted : color).frame(width: 8,height: 8)
+   VStack(alignment: .leading, spacing: 3) {
+    Text(item.label).font(.subheadline.weight(.semibold)).foregroundStyle(past ? LifePalette.muted : LifePalette.cream)
+    Text((item.country ?? "USD") + " · " + item.level + " IMPACT").font(.caption2.weight(.semibold)).foregroundStyle(color)
+   }
+   Spacer()
+   VStack(alignment: .trailing, spacing: 2) {
+    Text(item.time?.formatted(date: .omitted, time: .shortened) ?? "All day").font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(color)
+    if past { Text("PASSED").font(.system(size: 8,weight: .bold)).foregroundStyle(LifePalette.muted) }
+    else if item.id == nextHigh?.id { Text("NEXT").font(.system(size: 8,weight: .bold)).foregroundStyle(color) }
+   }
+  }.padding(10).background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 9))
+ }
+ @MainActor private func refresh() async {
+  loading = true
+  failed = false
+  defer { loading = false }
+  do {
+   var request = URLRequest(url: url)
+   request.timeoutInterval = 15
+   request.cachePolicy = .reloadIgnoringLocalCacheData
+   let (data,response) = try await URLSession.shared.data(for: request)
+   guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { throw URLError(.badServerResponse) }
+   events = try JSONDecoder().decode([NativeEconomicEvent].self, from: data)
+   updated = Date()
+  } catch { failed = true }
+ }
+}
+
 private struct NativeTradingJournalView: View {
     @State private var records: [NativeTradingRecord] = Self.load(NativeTradingRecord.self, key: "native.trading.journal.v1")
     @State private var education: [NativeTradingEducationItem] = Self.load(NativeTradingEducationItem.self, key: "native.trading.education.v1")
@@ -2238,14 +2349,17 @@ private struct NativeTradingJournalView: View {
                 Picker("Trading section", selection: $activeSection) {
                     Text("Education").tag("Education")
                     Text("Trading Journal").tag("Trading Journal")
+                    Text("Economic Calendar").tag("Economic Calendar")
                 }
                 .pickerStyle(.segmented).tint(LifePalette.bronze)
                 .accessibilityIdentifier("trading.sectionPicker")
 
                 if activeSection == "Education" {
                     educationSection
-                } else {
+                } else if activeSection == "Trading Journal" {
                     journalSection
+                } else {
+                    NativeEconomicCalendarView()
                 }
             }.padding(24).frame(maxWidth: 1000, alignment: .leading)
         }
