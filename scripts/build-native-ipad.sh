@@ -93,6 +93,35 @@ echo "SIMULATOR LAUNCH SUCCESS: $BUNDLE_ID on $DEVICE_UDID"
 mkdir -p "$ROOT/artifacts"
 ARCHIVE="$ROOT/artifacts/My-Life-OS-Native-iPad-Simulator.zip"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ARCHIVE"
+
+echo "== Build unsigned native iPad device app for Sideloadly =="
+DEVICE_DESTINATION="${IOS_DEVICE_DESTINATION:-generic/platform=iOS}"
+xcodebuild -project "$PROJECT" -scheme "$SCHEME" -destination "$DEVICE_DESTINATION" -configuration Release -derivedDataPath "$DERIVED_DATA" CODE_SIGNING_ALLOWED=NO build
+
+DEVICE_APP="$DERIVED_DATA/Build/Products/Release-iphoneos/MyLifeOSNativeApp.app"
+if [[ ! -d "$DEVICE_APP" ]]; then
+  echo "ERROR: Expected iOS device app bundle not found: $DEVICE_APP" >&2
+  find "$DERIVED_DATA/Build/Products" -maxdepth 4 -name '*.app' -print || true
+  exit 1
+fi
+DEVICE_BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$DEVICE_APP/Info.plist")"
+DEVICE_EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$DEVICE_APP/Info.plist")"
+if [[ -z "$DEVICE_BUNDLE_ID" || ! -x "$DEVICE_APP/$DEVICE_EXECUTABLE" ]]; then
+  echo "ERROR: Device app bundle failed Info.plist or executable validation." >&2
+  exit 1
+fi
+IPA_STAGE="$ROOT/build/NativeIPAPayload"
+IPA="$ROOT/artifacts/My-Life-OS-Native-iPad.ipa"
+rm -rf "$IPA_STAGE" "$IPA"
+mkdir -p "$IPA_STAGE/Payload"
+ditto "$DEVICE_APP" "$IPA_STAGE/Payload/$(basename "$DEVICE_APP")"
+ditto -c -k --sequesterRsrc "$IPA_STAGE" "$IPA"
+unzip -tq "$IPA"
+(cd "$ROOT/artifacts" && shasum -a 256 "My-Life-OS-Native-iPad.ipa" > "My-Life-OS-Native-iPad.ipa.sha256")
+echo "DEVICE IPA SUCCESS: $IPA"
+shasum -a 256 "$IPA"
+echo "Bundle ID: $DEVICE_BUNDLE_ID"
+
 echo "BUILD SUCCESS"
 echo "App: $APP"
 echo "Archive: $ARCHIVE"
