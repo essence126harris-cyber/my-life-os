@@ -22,8 +22,19 @@ printf 'SUPABASE_URL = %s\nSUPABASE_PUBLISHABLE_KEY = %s\n' "$SUPABASE_URL" "$SU
 cleanup_backend_config() { rm -f "$BACKEND_XCCONFIG"; }
 trap cleanup_backend_config EXIT
 
-verify_backend_configuration() {
+write_and_verify_backend_configuration() {
   local plist="$1"
+  if [[ ! -f "$plist" ]]; then
+    echo "ERROR: App Info.plist not found: $plist" >&2
+    return 1
+  fi
+
+  # The project uses a checked-in Info.plist with GENERATE_INFOPLIST_FILE=NO.
+  # Xcode does not reliably expand xcconfig settings in this file, so write
+  # the runtime values into each built product explicitly.
+  /usr/libexec/PlistBuddy -c "Set :SUPABASE_URL $SUPABASE_URL" "$plist"
+  /usr/libexec/PlistBuddy -c "Set :SUPABASE_PUBLISHABLE_KEY $SUPABASE_PUBLISHABLE_KEY" "$plist"
+
   local built_url built_key
   built_url="$(/usr/libexec/PlistBuddy -c 'Print :SUPABASE_URL' "$plist")"
   built_key="$(/usr/libexec/PlistBuddy -c 'Print :SUPABASE_PUBLISHABLE_KEY' "$plist")"
@@ -96,7 +107,7 @@ if [[ ! -d "$APP" ]]; then
   find "$DERIVED_DATA/Build/Products" -maxdepth 4 -name '*.app' -print || true
   exit 1
 fi
-verify_backend_configuration "$APP/Info.plist"
+write_and_verify_backend_configuration "$APP/Info.plist"
 
 echo "== iPad Simulator launch smoke test =="
 echo "Simulator UDID: $DEVICE_UDID"
@@ -138,7 +149,7 @@ if [[ -z "$DEVICE_BUNDLE_ID" || ! -x "$DEVICE_APP/$DEVICE_EXECUTABLE" ]]; then
   echo "ERROR: Device app bundle failed Info.plist or executable validation." >&2
   exit 1
 fi
-verify_backend_configuration "$DEVICE_APP/Info.plist"
+write_and_verify_backend_configuration "$DEVICE_APP/Info.plist"
 IPA_STAGE="$ROOT/build/NativeIPAPayload"
 IPA="$ROOT/artifacts/My-Life-OS-Native-iPad.ipa"
 rm -rf "$IPA_STAGE" "$IPA"
