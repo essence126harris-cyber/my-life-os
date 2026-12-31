@@ -20,6 +20,7 @@ enum LifePalette {
         case "softLight": return Color(red: 0.95, green: 0.92, blue: 0.87)
         case "plumNoir": return Color(red: 0.075, green: 0.045, blue: 0.095)
         case "forest": return Color(red: 0.035, green: 0.075, blue: 0.060)
+        case "matchaStrawberry": return Color(red: 0.95, green: 0.91, blue: 0.87)
         default: return Color(red: 0.055, green: 0.047, blue: 0.060)
         }
     }
@@ -28,17 +29,30 @@ enum LifePalette {
         case "softLight": return Color(red: 0.99, green: 0.975, blue: 0.95)
         case "plumNoir": return Color(red: 0.14, green: 0.09, blue: 0.17)
         case "forest": return Color(red: 0.075, green: 0.13, blue: 0.105)
+        case "matchaStrawberry": return Color(red: 0.99, green: 0.96, blue: 0.92)
         default: return Color(red: 0.105, green: 0.087, blue: 0.115)
         }
     }
     static var panelRaised: Color { theme == "softLight" ? Color(red: 0.91, green: 0.87, blue: 0.82) : panel }
-    static var bronze: Color { customAccent }
-    static var rose: Color { theme == "forest" ? Color(red: 0.68, green: 0.79, blue: 0.61) : customAccent }
-    static var cream: Color { theme == "softLight" ? Color(red: 0.16, green: 0.14, blue: 0.15) : Color(red: 0.96, green: 0.93, blue: 0.91) }
-    static var muted: Color { theme == "softLight" ? Color(red: 0.40, green: 0.37, blue: 0.36) : Color(red: 0.70, green: 0.66, blue: 0.72) }
-    static var lavender: Color { theme == "forest" ? Color(red: 0.68, green: 0.79, blue: 0.61) : theme == "plumNoir" ? Color(red: 0.78, green: 0.64, blue: 0.91) : Color(red: 0.78, green: 0.70, blue: 0.94) }
-    static var lime: Color { Color(red: 0.76, green: 0.92, blue: 0.48) }
+    static var bronze: Color { theme == "matchaStrawberry" ? Color(red: 0.82, green: 0.45, blue: 0.60) : customAccent }
+    static var rose: Color { theme == "forest" ? Color(red: 0.68, green: 0.79, blue: 0.61) : theme == "matchaStrawberry" ? Color(red: 0.85, green: 0.58, blue: 0.67) : customAccent }
+    static var cream: Color { theme == "softLight" || theme == "matchaStrawberry" ? Color(red: 0.20, green: 0.17, blue: 0.16) : Color(red: 0.96, green: 0.93, blue: 0.91) }
+    static var muted: Color { theme == "softLight" || theme == "matchaStrawberry" ? Color(red: 0.43, green: 0.39, blue: 0.37) : Color(red: 0.70, green: 0.66, blue: 0.72) }
+    static var lavender: Color { theme == "matchaStrawberry" ? Color(red: 0.82, green: 0.85, blue: 0.50) : theme == "forest" ? Color(red: 0.68, green: 0.79, blue: 0.61) : theme == "plumNoir" ? Color(red: 0.78, green: 0.64, blue: 0.91) : Color(red: 0.78, green: 0.70, blue: 0.94) }
+    static var lime: Color { theme == "matchaStrawberry" ? Color(red: 0.88, green: 0.89, blue: 0.55) : Color(red: 0.76, green: 0.92, blue: 0.48) }
     static var sky: Color { Color(red: 0.57, green: 0.81, blue: 0.94) }
+    static let matchaStrawberryEventColors: [Color] = [
+        Color(red: 0.914, green: 0.788, blue: 0.831), // #E9C9D4
+        Color(red: 0.878, green: 0.898, blue: 0.635), // #E0E5A2
+        Color(red: 0.847, green: 0.867, blue: 0.502), // #D8DD80
+        Color(red: 0.820, green: 0.451, blue: 0.608), // #D1739B
+        Color(red: 0.945, green: 0.910, blue: 0.757), // #F1E8C1
+        Color(red: 0.855, green: 0.584, blue: 0.667), // #DA95AA
+        Color(red: 0.890, green: 0.890, blue: 0.553), // #E3E38D
+        Color(red: 0.741, green: 0.365, blue: 0.369), // #BD5D5E
+        Color(red: 0.635, green: 0.678, blue: 0.380), // #A2AD61
+        Color(red: 0.773, green: 0.588, blue: 0.651)  // #C596A6
+    ]
 }
 
 private extension Color {
@@ -106,7 +120,8 @@ private struct ThemeStudioView: View {
         ("darkLuxe", "Dark Luxe", Color(red: 0.08, green: 0.06, blue: 0.09), Color(red: 0.90, green: 0.60, blue: 0.73)),
         ("softLight", "Soft Light", Color(red: 0.95, green: 0.92, blue: 0.87), Color(red: 0.72, green: 0.48, blue: 0.52)),
         ("plumNoir", "Plum Noir", Color(red: 0.075, green: 0.045, blue: 0.095), Color(red: 0.78, green: 0.64, blue: 0.91)),
-        ("forest", "Forest", Color(red: 0.035, green: 0.075, blue: 0.060), Color(red: 0.68, green: 0.79, blue: 0.61))
+        ("forest", "Forest", Color(red: 0.035, green: 0.075, blue: 0.060), Color(red: 0.68, green: 0.79, blue: 0.61)),
+        ("matchaStrawberry", "Matcha Strawberry", Color(red: 0.95, green: 0.91, blue: 0.87), Color(red: 0.82, green: 0.45, blue: 0.60))
     ]
     private let prints = ["none", "zebra", "leopard", "cheetah", "snakeskin"]
     private let gridColumns = [GridItem(.flexible()), GridItem(.flexible())]
@@ -143,13 +158,23 @@ private struct ThemeStudioView: View {
     private var paletteSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             sectionHeading("COLOR PALETTE")
+            Text("Matcha Strawberry includes the full ten-color calendar palette.").font(.caption).foregroundStyle(LifePalette.muted)
+                .opacity(theme == "matchaStrawberry" ? 1 : 0)
             LazyVGrid(columns: gridColumns, spacing: 12) {
                 ForEach(themes, id: \.id) { item in
                     Button { theme = item.id } label: {
                         VStack(alignment: .leading, spacing: 10) {
                             RoundedRectangle(cornerRadius: 12).fill(item.background).frame(height: 68)
                                 .overlay(alignment: .bottomTrailing) {
-                                    Circle().fill(item.accent).frame(width: 28, height: 28).padding(9)
+                                    if item.id == "matchaStrawberry" {
+                                        HStack(spacing: 4) {
+                                            ForEach(Array(LifePalette.matchaStrawberryEventColors.prefix(5).enumerated()), id: \.offset) { _, color in
+                                                Circle().fill(color).frame(width: 17, height: 17)
+                                            }
+                                        }.padding(8)
+                                    } else {
+                                        Circle().fill(item.accent).frame(width: 28, height: 28).padding(9)
+                                    }
                                 }
                             HStack {
                                 Text(item.name).font(.subheadline.weight(.semibold))
