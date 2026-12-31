@@ -54,8 +54,8 @@
 		A20000000000000000000016 /* NativeRecipesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeRecipesView.swift; sourceTree = "<group>"; };
 		A20000000000000000000017 /* NativeHomeCalendarViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeHomeCalendarViews.swift; sourceTree = "<group>"; };
 		A20000000000000000000018 /* NativeGroceriesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeGroceriesView.swift; sourceTree = "<group>"; };
-		A20000000000000000000023 /* zebra-print.jpeg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ../../../public/resources/zebra-print.jpeg; sourceTree = "<group>"; };
-		A20000000000000000000024 /* animal-print-reference.jpeg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ../../../public/resources/animal-print-reference.jpeg; sourceTree = "<group>"; };
+		A20000000000000000000023 /* zebra-print.jpeg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ../../public/resources/zebra-print.jpeg; sourceTree = "<group>"; };
+		A20000000000000000000024 /* animal-print-reference.jpeg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = ../../public/resources/animal-print-reference.jpeg; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
