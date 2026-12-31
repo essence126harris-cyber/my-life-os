@@ -1594,12 +1594,12 @@ private struct NativeMoneyView: View {
     private var previousMonth: Date {
         Calendar.current.date(byAdding: .month, value: -1, to: selectedMonth) ?? selectedMonth
     }
-    private var currentSpend: Decimal { monthTransactions.reduce(0) { $0 + $1.amount } }
+    private var currentSpend: Decimal { monthTransactions.filter { $0.category != "Income" }.reduce(0) { $0 + $1.amount } }
     private var previousSpend: Decimal {
-        transactions.filter { Calendar.current.isDate($0.date, equalTo: previousMonth, toGranularity: .month) }.reduce(0) { $0 + $1.amount }
+        transactions.filter { $0.category != "Income" && Calendar.current.isDate($0.date, equalTo: previousMonth, toGranularity: .month) }.reduce(0) { $0 + $1.amount }
     }
     private var categoryTotals: [(category: String, amount: Decimal)] {
-        Dictionary(grouping: monthTransactions, by: \.category)
+        Dictionary(grouping: monthTransactions.filter { $0.category != "Income" }, by: \.category)
             .map { (category: $0.key, amount: $0.value.reduce(0) { $0 + $1.amount }) }
             .sorted { $0.amount > $1.amount }
     }
@@ -1998,7 +1998,7 @@ private struct NativeStatementImportReview: View {
                         TextField("Description", text: $transaction.title)
                         HStack {
                             TextField("Amount", value: $transaction.amount, format: .number).keyboardType(.decimalPad)
-                            Picker("Category", selection: $transaction.category) { ForEach(["Housing","Transportation","Groceries","Dining","Shopping","Utilities","Health","Entertainment","Travel","Other"], id: \.self) { Text($0).tag($0) } }.labelsHidden()
+                            Picker("Category", selection: $transaction.category) { ForEach(["Income","Housing","Transportation","Groceries","Dining","Shopping","Utilities","Health","Entertainment","Travel","Other"], id: \.self) { Text($0).tag($0) } }.labelsHidden()
                         }
                         DatePicker("Date", selection: $transaction.date, displayedComponents: .date)
                     }.padding(.vertical, 4)
