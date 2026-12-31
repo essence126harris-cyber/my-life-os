@@ -176,7 +176,7 @@ struct NativeGroceriesView: View {
                 if let ingredientBatchMessage { Text(ingredientBatchMessage).font(.footnote).foregroundStyle(.secondary) }
                 if let error { Text(error).font(.footnote).foregroundStyle(.orange) }
             }.padding(24).frame(maxWidth:1000,alignment:.leading).frame(maxWidth:.infinity,alignment:.topLeading)
-        }.background(Color(red:0.055,green:0.047,blue:0.05)).navigationTitle("Groceries")
+        }.background(LifePalette.canvas).navigationTitle("Groceries")
         .sheet(isPresented:$showNativeSignIn) {
             NavigationStack { NativeSignInView().environmentObject(authentication) }
         }

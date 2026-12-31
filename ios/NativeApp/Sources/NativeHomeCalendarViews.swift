@@ -2,7 +2,7 @@ import EventKit
 import SwiftUI
 
 private enum NativeLifePalette {
-    static let ink = Color(red: 0.055, green: 0.047, blue: 0.050)
+    static var ink: Color { LifePalette.canvas }
     static let panel = Color(red: 0.105, green: 0.087, blue: 0.086)
     static let panelRaised = Color(red: 0.145, green: 0.116, blue: 0.112)
     static let bronze = Color(red: 0.73, green: 0.56, blue: 0.37)

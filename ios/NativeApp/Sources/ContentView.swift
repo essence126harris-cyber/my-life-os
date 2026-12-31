@@ -15,6 +15,8 @@ enum LifePalette {
     private static var customAccent: Color {
         Color(hex: UserDefaults.standard.string(forKey: "myLifeOS.customAccent") ?? "#E69AB8") ?? Color(red: 0.90, green: 0.60, blue: 0.73)
     }
+    static var hasAnimalPrint: Bool { UserDefaults.standard.string(forKey: "myLifeOS.animalPrint").map { $0 != "none" } ?? false }
+    static var canvas: Color { hasAnimalPrint ? .clear : ink }
     static var ink: Color {
         switch theme {
         case "softLight": return Color(red: 0.95, green: 0.92, blue: 0.87)
@@ -96,11 +98,14 @@ private struct ThemePrintOverlay: View {
     var body: some View {
         Group {
             if printStyle != "none", let texture = AnimalPrintAssets.image(for: printStyle) {
-                Image(uiImage: texture)
-                    .resizable()
-                    .scaledToFill()
-                    .opacity(0.30)
-                    .clipped()
+                GeometryReader { geometry in
+                    Image(uiImage: texture)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                        .opacity(0.30)
+                }
             }
         }
         .allowsHitTesting(false)
@@ -598,7 +603,7 @@ private struct TodayView: View {
             .frame(maxWidth: 1120, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .background(LifePalette.ink)
+        .background(LifePalette.canvas)
         .accessibilityIdentifier("dashboard.scroll")
         }
         .navigationTitle("Today")
@@ -1139,7 +1144,7 @@ private struct TasksView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(LifePalette.ink)
+        .background(LifePalette.canvas)
         .accessibilityIdentifier("tasks.list")
         .navigationTitle("Tasks")
     }
@@ -1227,7 +1232,7 @@ private struct NotesView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(LifePalette.ink)
+        .background(LifePalette.canvas)
         .accessibilityIdentifier("notes.list")
         .navigationTitle("Notes")
         .toolbar {
@@ -1422,7 +1427,7 @@ private struct WorkspaceRoadmapView: View {
             }
         }
         .scrollContentBackground(.hidden)
-        .background(LifePalette.ink)
+        .background(LifePalette.canvas)
         .accessibilityIdentifier("workspace.roadmap.list")
         .navigationTitle("Workspace")
         .fileExporter(isPresented: $showingExporter, document: backupDocument, contentType: .json, defaultFilename: "MyLifeOS-Recovery-Backup") { result in
@@ -1547,7 +1552,7 @@ private struct LegacyWorkspaceReviewScreen: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(LifePalette.ink)
+            .background(LifePalette.canvas)
             .navigationTitle("Legacy data review")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1717,7 +1722,7 @@ private struct NativeMoneyView: View {
                     .font(.caption).foregroundStyle(LifePalette.muted)
             }.padding(22).frame(maxWidth: 1000, alignment: .leading)
         }
-        .background(LifePalette.ink)
+        .background(LifePalette.canvas)
         .onAppear(perform: seedDefaultBillsIfNeeded)
         .fileImporter(isPresented: $showingStatementImporter, allowedContentTypes: [.commaSeparatedText, .plainText, .pdf], allowsMultipleSelection: false) { result in importStatement(result) }
         .alert("Bank statement import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) { Button("OK", role: .cancel) { importMessage = nil } } message: { Text(importMessage ?? "") }
@@ -2515,7 +2520,7 @@ private struct NativeTradingJournalView: View {
                 }
             }.padding(24).frame(maxWidth: 1000, alignment: .leading)
         }
-        .background(LifePalette.ink)
+        .background(LifePalette.canvas)
         .navigationTitle("Trading")
         .sheet(isPresented: $showingEditor) {
             NativeTradingEditor { record in records.append(record); saveJournal() }
@@ -2960,7 +2965,7 @@ private struct NativePersonalView: View {
             .padding(24)
             .frame(maxWidth: 1050, alignment: .leading)
         }
-        .background(LifePalette.ink)
+        .background(LifePalette.canvas)
         .navigationTitle("Personal")
         .onChange(of: selectedPhotos) { photos in
             guard !photos.isEmpty else { return }
@@ -3270,7 +3275,7 @@ private struct NativeTravelView: View {
                     tripCard(trip)
                 }
             }.padding(24).frame(maxWidth: 1000, alignment: .leading)
-        }.background(LifePalette.ink).navigationTitle("Travel")
+        }.background(LifePalette.canvas).navigationTitle("Travel")
          .sheet(isPresented: $showingEditor) { NativeTripEditor { trip in trips.append(trip); save() } }
          .sheet(item: Binding(
             get: { placeTripID.map(PlaceTripSelection.init(id:)) },
@@ -3580,7 +3585,7 @@ private struct NativeMysticalView: View {
                     Button("Save reflection") { UserDefaults.standard.set(journal, forKey: "native.mystical.journal.v1") }
                 }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
             }.padding(24).frame(maxWidth: 950, alignment: .leading)
-        }.background(LifePalette.ink).navigationTitle("Tarot & Horoscope")
+        }.background(LifePalette.canvas).navigationTitle("Tarot & Horoscope")
          .accessibilityIdentifier("mystical.reflection")
          .task { await horoscope.refresh() }
     }
@@ -3808,7 +3813,7 @@ private struct NativeHabitsView: View {
             .padding(26).frame(maxWidth: 1080, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .background(LifePalette.ink).navigationTitle("Goals & Habits")
+        .background(LifePalette.canvas).navigationTitle("Goals & Habits")
         .accessibilityIdentifier("habits.scroll")
         .sheet(isPresented: $showingEditor) {
             NativeHabitEditor(habit: editorHabit) { title, symbol, weekdays in
@@ -4069,7 +4074,7 @@ private struct NativeHabitHistoryView: View {
                     }
                 }.padding(22)
             }
-            .background(LifePalette.ink).navigationTitle("Habit history").navigationBarTitleDisplayMode(.inline)
+            .background(LifePalette.canvas).navigationTitle("Habit history").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }
@@ -4115,7 +4120,7 @@ private struct NativePlannerView: View {
             .padding(26).frame(maxWidth: 1080, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .background(LifePalette.ink).navigationTitle("Planner")
+        .background(LifePalette.canvas).navigationTitle("Planner")
         .accessibilityIdentifier("planner.scroll")
         .sheet(isPresented: $showEventEditor) {
             NativePlannerEventEditor(initialDate: selectedDay) { date, title, notes in
@@ -4621,7 +4626,7 @@ private struct NativeHealthFitnessView: View {
                 }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 16))
             }.padding(26).frame(maxWidth: 1050, alignment: .leading).frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .background(LifePalette.ink)
+        .background(LifePalette.canvas)
         .navigationTitle("Health & Fitness")
         .accessibilityIdentifier("fitness.dashboard")
         .sheet(isPresented: $showingRunEditor) {
