@@ -25,6 +25,9 @@ jobs:
     name: Build native SwiftUI app
     runs-on: [self-hosted, macOS, X64]
     timeout-minutes: 45
+    env:
+      SUPABASE_URL: https://keyvvlgzurzpeqybibqy.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4

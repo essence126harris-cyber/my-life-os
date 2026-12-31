@@ -2275,7 +2275,7 @@ private struct NativeTradingEducationItem: Identifiable, Codable {
     var dateAdded: Date = .now
 }
 
-private struct NativeEconomicEvent: Decodable, Identifiable {
+private struct NativeEconomicEvent: Codable, Identifiable {
  let date: String
  let country: String?
  let title: String?
@@ -2292,11 +2292,30 @@ private struct NativeEconomicEvent: Decodable, Identifiable {
   return f.date(from: date)
  }
 }
+private struct NativeEconomicCalendarCache: Codable {
+ let events: [NativeEconomicEvent]
+ let updatedAt: Date
+ private static let storageKey = "native.trading.economicCalendar.cache.v1"
+
+ static func load() -> NativeEconomicCalendarCache? {
+  guard let data = UserDefaults.standard.data(forKey: storageKey),
+        let cache = try? JSONDecoder().decode(Self.self, from: data),
+        Date.now.timeIntervalSince(cache.updatedAt) <= 7 * 24 * 60 * 60 else { return nil }
+  return cache
+ }
+
+ func save() {
+  guard let data = try? JSONEncoder().encode(self) else { return }
+  UserDefaults.standard.set(data, forKey: Self.storageKey)
+ }
+}
+
 private struct NativeEconomicCalendarView: View {
- @State private var events: [NativeEconomicEvent] = []
+ @State private var events: [NativeEconomicEvent] = NativeEconomicCalendarCache.load()?.events ?? []
  @State private var loading = false
  @State private var failed = false
- @State private var updated: Date?
+ @State private var failureMessage: String?
+ @State private var updated: Date? = NativeEconomicCalendarCache.load()?.updatedAt
  @State private var allCurrencies = false
  private let url = URL(string: "https://nfs.faireconomy.media/ff_calendar_thisweek.json")!
  private var today: [NativeEconomicEvent] {
@@ -2336,13 +2355,19 @@ private struct NativeEconomicCalendarView: View {
    } else if failed && events.isEmpty {
     VStack(alignment: .leading, spacing: 8) {
      Label("Calendar unavailable", systemImage: "wifi.slash").foregroundStyle(LifePalette.cream)
-     Text("Check your connection and try again.").font(.caption).foregroundStyle(LifePalette.muted)
+     Text(failureMessage ?? "The live economic calendar could not be refreshed.").font(.caption).foregroundStyle(LifePalette.muted)
      Button("Try again") { Task { await refresh() } }.tint(LifePalette.bronze)
     }.padding(14).background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 10))
    } else if today.isEmpty {
     Text("No medium or high-impact USD events scheduled for today.").font(.subheadline).foregroundStyle(LifePalette.muted)
    } else {
     ForEach(today) { item in row(item) }
+   }
+   if failed && !events.isEmpty {
+    Label("Showing saved calendar data", systemImage: "clock.arrow.circlepath")
+     .font(.caption.weight(.semibold)).foregroundStyle(LifePalette.bronze)
+    Text(failureMessage ?? "Live refresh failed. Previously downloaded events are shown.")
+     .font(.caption2).foregroundStyle(LifePalette.muted)
    }
    Text(updated.map { "Updated " + $0.formatted(date: .omitted, time: .shortened) + " · Eastern Time" } ?? "Event times shown in Eastern Time.")
     .font(.caption2).foregroundStyle(LifePalette.muted)
@@ -2373,16 +2398,27 @@ private struct NativeEconomicCalendarView: View {
  @MainActor private func refresh() async {
   loading = true
   failed = false
+  failureMessage = nil
   defer { loading = false }
   do {
    var request = URLRequest(url: url)
-   request.timeoutInterval = 15
+   request.timeoutInterval = 25
    request.cachePolicy = .reloadIgnoringLocalCacheData
+   request.setValue("application/json", forHTTPHeaderField: "Accept")
    let (data,response) = try await URLSession.shared.data(for: request)
-   guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { throw URLError(.badServerResponse) }
-   events = try JSONDecoder().decode([NativeEconomicEvent].self, from: data)
-   updated = Date()
-  } catch { failed = true }
+   guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+   guard (200...299).contains(http.statusCode) else {
+    throw NSError(domain: "NativeEconomicCalendar", code: http.statusCode, userInfo: [NSLocalizedDescriptionKey: "Calendar server returned HTTP \\(http.statusCode)."])
+   }
+   let refreshedEvents = try JSONDecoder().decode([NativeEconomicEvent].self, from: data)
+   let refreshedAt = Date()
+   events = refreshedEvents
+   updated = refreshedAt
+   NativeEconomicCalendarCache(events: refreshedEvents, updatedAt: refreshedAt).save()
+  } catch {
+   failed = true
+   failureMessage = error.localizedDescription
+  }
  }
 }
 

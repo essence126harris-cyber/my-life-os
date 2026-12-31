@@ -3,10 +3,20 @@ import XCTest
 
 @MainActor
 final class NativeRuntimeConfigurationTests: XCTestCase {
-    func testDevelopmentShellHasNoBackendConnectionConfigured() {
-        XCTAssertNil(NativeRuntimeConfiguration.supabaseURL)
-        XCTAssertNil(NativeRuntimeConfiguration.supabasePublishableKey)
-        XCTAssertFalse(NativeRuntimeConfiguration.canAccessBackend)
+    func testRuntimeConfigurationRejectsUnexpandedBuildSettingPlaceholders() {
+        XCTAssertNil(NativeRuntimeConfiguration.validatedProjectURL("$(SUPABASE_URL)"))
+        XCTAssertNil(NativeRuntimeConfiguration.validatedPublishableKey("$(SUPABASE_PUBLISHABLE_KEY)"))
+    }
+
+    func testRuntimeConfigurationAcceptsValidSupabaseSettings() {
+        XCTAssertEqual(
+            NativeRuntimeConfiguration.validatedProjectURL("https://example.supabase.co")?.absoluteString,
+            "https://example.supabase.co"
+        )
+        XCTAssertEqual(
+            NativeRuntimeConfiguration.validatedPublishableKey("sb_publishable_test-key"),
+            "sb_publishable_test-key"
+        )
     }
 
     func testTasksAndNotesPersistLocally() {
