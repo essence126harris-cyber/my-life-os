@@ -498,6 +498,56 @@ private struct DailyGreetingCard: View {
     }
 }
 
+private struct TodaySpotifyPlaylistCard: View {
+    private let playlistURL = URL(string: "https://open.spotify.com/embed/playlist/37i9dQZF1DX6VDO8a6cQME")!
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("90s R&B")
+                        .font(.system(size: 23, weight: .regular, design: .serif))
+                        .foregroundStyle(LifePalette.cream)
+                    Text("A little nostalgia for your day")
+                        .font(.caption)
+                        .foregroundStyle(LifePalette.muted)
+                }
+                Spacer()
+                Image(systemName: "music.note")
+                    .font(.title3)
+                    .foregroundStyle(LifePalette.bronze)
+            }
+            SpotifyPlaylistWebView(url: playlistURL)
+                .frame(height: 352)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .accessibilityIdentifier("dashboard.spotify90sRNB.player")
+        }
+        .padding(16)
+        .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+        .accessibilityIdentifier("dashboard.spotify90sRNB")
+    }
+}
+
+private struct SpotifyPlaylistWebView: UIViewRepresentable {
+    let url: URL
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        view.backgroundColor = UIColor(red: 0.055, green: 0.047, blue: 0.060, alpha: 1)
+        view.isOpaque = false
+        view.scrollView.backgroundColor = view.backgroundColor
+        view.scrollView.isScrollEnabled = true
+        view.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
+        return view
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {
+        guard view.url == nil else { return }
+        view.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
+    }
+}
+
 private struct TodayView: View {
     @EnvironmentObject private var workspace: NativeWorkspaceStore
     @State private var activeEditor: DashboardEditor?
@@ -517,6 +567,7 @@ private struct TodayView: View {
                 header
                 DailyGreetingCard()
                 TodayWeatherCard()
+                TodaySpotifyPlaylistCard()
                 HStack(spacing: 12) {
                     MetricTile(title: "OPEN TASKS", value: "\(outstandingTasks.count)", symbol: "checklist", accent: LifePalette.bronze).accessibilityIdentifier("dashboard.metric.openTasks")
                     MetricTile(title: "NOTES SAVED", value: "\(workspace.notes.count)", symbol: "note.text", accent: LifePalette.rose).accessibilityIdentifier("dashboard.metric.notesSaved")
