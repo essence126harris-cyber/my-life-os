@@ -407,7 +407,7 @@ private struct RecipeSourceImage: View {
   }
   .frame(maxWidth: .infinity).frame(height: height).clipShape(RoundedRectangle(cornerRadius: 12))
   .task(id: sourceURL) { await loadOriginalImage() }
-  .accessibilityLabel("Original recipe photo")
+  .accessibilityLabel("Recipe photo")
  }
 
  @MainActor
@@ -427,40 +427,146 @@ private struct RecipeSourceImage: View {
    attempted = true
    return
   }
+
   do {
    var request = URLRequest(url: pageURL)
-   request.timeoutInterval = 12
+   request.timeoutInterval = 18
    request.setValue("text/html,application/xhtml+xml", forHTTPHeaderField: "Accept")
-   let (htmlData, _) = try await URLSession.shared.data(for: request)
-   guard let html = String(data: htmlData, encoding: .utf8) else { throw URLError(.cannotDecodeContentData) }
-   let patterns = [
-    #"<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["'][^>]*>"#,
-    #"<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["'][^>]*>"#,
-    #"<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["'][^>]*>"#
-   ]
-   var imageURL: URL?
-   for pattern in patterns where imageURL == nil {
-    if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
-       let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
-       let range = Range(match.range(at: 1), in: html) {
-     imageURL = URL(string: html[range].replacingOccurrences(of: "&amp;", with: "&"), relativeTo: pageURL)?.absoluteURL
-    }
+   request.setValue("Mozilla/5.0 (compatible; MyLifeOS/1.0)", forHTTPHeaderField: "User-Agent")
+   let (htmlData, response) = try await URLSession.shared.data(for: request)
+   guard !Task.isCancelled,
+         let http = response as? HTTPURLResponse,
+         (200..<400).contains(http.statusCode),
+         let html = String(data: htmlData, encoding: .utf8) else {
+    throw URLError(.badServerResponse)
+   }
+
+   var imageURL = recipeImageURL(from: html, pageURL: pageURL)
+   if imageURL == nil {
+    imageURL = metadataImageURL(from: html, pageURL: pageURL)
+   }
+   if imageURL == nil {
+    imageURL = imageTagURL(from: html, pageURL: pageURL)
    }
    guard let imageURL, ["http", "https"].contains(imageURL.scheme?.lowercased() ?? "") else {
     throw URLError(.badServerResponse)
    }
-   let (photoData, _) = try await URLSession.shared.data(from: imageURL)
-   guard let downloadedImage = UIImage(data: photoData) else { throw URLError(.cannotDecodeContentData) }
+
+   var imageRequest = URLRequest(url: imageURL)
+   imageRequest.timeoutInterval = 18
+   imageRequest.setValue("image/avif,image/webp,image/apng,image/*,*/*;q=0.8", forHTTPHeaderField: "Accept")
+   let (photoData, photoResponse) = try await URLSession.shared.data(for: imageRequest)
+   guard !Task.isCancelled,
+         let photoHTTP = photoResponse as? HTTPURLResponse,
+         (200..<400).contains(photoHTTP.statusCode),
+         let downloadedImage = UIImage(data: photoData),
+         downloadedImage.size.width > 40,
+         downloadedImage.size.height > 40 else {
+    throw URLError(.cannotDecodeContentData)
+   }
    try FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
    try photoData.write(to: cachedFile, options: .atomic)
    image = downloadedImage
   } catch {
-   // Keep the tasteful placeholder when the source blocks image retrieval or has no OG image.
+   // Keep the styled placeholder when the recipe source blocks or omits a usable photo.
   }
   attempted = true
  }
-}
 
+ private func recipeImageURL(from html: String, pageURL: URL) -> URL? {
+  let scriptPattern = #"<script\b[^>]*type\s*=\s*["']application/ld\+json["'][^>]*>([\s\S]*?)</script>"#
+  guard let regex = try? NSRegularExpression(pattern: scriptPattern, options: [.caseInsensitive]) else { return nil }
+  let fullRange = NSRange(html.startIndex..., in: html)
+  for match in regex.matches(in: html, range: fullRange) {
+   guard let range = Range(match.range(at: 1), in: html) else { continue }
+   let json = String(html[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+   guard let data = json.data(using: .utf8),
+         let object = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]),
+         let candidate = imageValue(inRecipeNode: object),
+         let url = normalizedImageURL(candidate, relativeTo: pageURL) else { continue }
+   return url
+  }
+  return nil
+ }
+
+ private func imageValue(inRecipeNode value: Any) -> String? {
+  if let dictionary = value as? [String: Any] {
+   let typeValue = dictionary["@type"]
+   let types = (typeValue as? [String]) ?? (typeValue as? String).map { [$0] } ?? []
+   if types.contains(where: { $0.caseInsensitiveCompare("Recipe") == .orderedSame }) {
+    for key in ["image", "thumbnailUrl"] {
+     if let candidate = imageString(dictionary[key]) { return candidate }
+    }
+   }
+   for child in dictionary.values {
+    if let candidate = imageValue(inRecipeNode: child) { return candidate }
+   }
+  } else if let array = value as? [Any] {
+   for child in array {
+    if let candidate = imageValue(inRecipeNode: child) { return candidate }
+   }
+  }
+  return nil
+ }
+
+ private func imageString(_ value: Any?) -> String? {
+  guard let value else { return nil }
+  if let string = value as? String, !string.isEmpty { return string }
+  if let array = value as? [Any] {
+   for item in array {
+    if let candidate = imageString(item) { return candidate }
+   }
+  }
+  if let dictionary = value as? [String: Any] {
+   for key in ["url", "contentUrl", "@id"] {
+    if let candidate = imageString(dictionary[key]) { return candidate }
+   }
+  }
+  return nil
+ }
+
+ private func metadataImageURL(from html: String, pageURL: URL) -> URL? {
+  let patterns = [
+   #"<meta\b(?=[^>]*\bproperty\s*=\s*["']og:image(?::url)?["'])(?=[^>]*\bcontent\s*=\s*["']([^"']+)["'])[^>]*>"#,
+   #"<meta\b(?=[^>]*\bcontent\s*=\s*["']([^"']+)["'])(?=[^>]*\bproperty\s*=\s*["']og:image(?::url)?["'])[^>]*>"#,
+   #"<meta\b(?=[^>]*\bname\s*=\s*["']twitter:image(?::src)?["'])(?=[^>]*\bcontent\s*=\s*["']([^"']+)["'])[^>]*>"#,
+   #"<meta\b(?=[^>]*\bitemprop\s*=\s*["']image["'])(?=[^>]*\bcontent\s*=\s*["']([^"']+)["'])[^>]*>"#
+  ]
+  for pattern in patterns {
+   guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+         let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
+         let range = Range(match.range(at: 1), in: html),
+         let url = normalizedImageURL(String(html[range]), relativeTo: pageURL) else { continue }
+   return url
+  }
+  return nil
+ }
+
+ private func imageTagURL(from html: String, pageURL: URL) -> URL? {
+  let pattern = #"<img\b(?=[^>]*\b(?:src|data-src|data-lazy-src)\s*=\s*["']([^"']+)["'])[^>]*>"#
+  guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return nil }
+  for match in regex.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
+   guard let range = Range(match.range(at: 1), in: html),
+         let url = normalizedImageURL(String(html[range]), relativeTo: pageURL),
+         !url.absoluteString.lowercased().contains("logo"),
+         !url.absoluteString.lowercased().contains("avatar"),
+         !url.absoluteString.lowercased().contains("icon") else { continue }
+   return url
+  }
+  return nil
+ }
+
+ private func normalizedImageURL(_ rawValue: String, relativeTo pageURL: URL) -> URL? {
+  let cleaned = rawValue
+   .replacingOccurrences(of: "&amp;", with: "&")
+   .replacingOccurrences(of: "\\/", with: "/")
+   .trimmingCharacters(in: .whitespacesAndNewlines)
+  guard !cleaned.isEmpty,
+        let url = URL(string: cleaned, relativeTo: pageURL)?.absoluteURL,
+        ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+  return url
+ }
+}
 
 /// Two-sided recipe tile. Tap anywhere to rotate; use the back action for full details.
 private struct FlippingRecipeCard: View {
