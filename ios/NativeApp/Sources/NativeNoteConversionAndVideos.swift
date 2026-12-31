@@ -191,20 +191,29 @@ enum YouTubeURLParser {
 
 private struct YouTubeEmbedView: UIViewRepresentable {
     let videoID: String
+
     func makeUIView(context: Context) -> WKWebView {
-        let view = WKWebView()
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        let view = WKWebView(frame: .zero, configuration: configuration)
         view.isOpaque = false
         view.backgroundColor = .black
         view.scrollView.isScrollEnabled = false
+        view.scrollView.bounces = false
         return view
     }
+
     func updateUIView(_ view: WKWebView, context: Context) {
-        guard let url = URL(string: "https://www.youtube.com/embed/\(videoID)?playsinline=1&rel=0") else { return }
-        if view.url != url { view.load(URLRequest(url: url)) }
+        guard let url = URL(string: "https://www.youtube.com/embed/\\(videoID)?playsinline=1&rel=0&origin=https%3A%2F%2Fwww.youtube.com") else { return }
+        guard view.url?.absoluteString != url.absoluteString else { return }
+        var request = URLRequest(url: url)
+        request.setValue("https://www.youtube.com/", forHTTPHeaderField: "Referer")
+        view.load(request)
     }
 }
 
 struct WorkoutVideoLibraryView: View {
+    @Environment(\.openURL) private var openURL
     @State private var videos: [WorkoutVideo] = Self.load()
     @State private var url = ""
     @State private var title = ""
@@ -257,6 +266,23 @@ struct WorkoutVideoLibraryView: View {
             ForEach(visible) { video in
                 VStack(alignment: .leading, spacing: 10) {
                     YouTubeEmbedView(videoID: video.id).frame(height: 220).clipShape(RoundedRectangle(cornerRadius: 12))
+                    HStack {
+                        Label("Playback not working?", systemImage: "play.rectangle")
+                            .font(.caption)
+                            .foregroundStyle(LifePalette.muted)
+                        Spacer()
+                        Button {
+                            if let url = URL(string: "https://www.youtube.com/watch?v=\\(video.id)") {
+                                openURL(url)
+                            }
+                        } label: {
+                            Label("Open in YouTube", systemImage: "arrow.up.right.square")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.bordered)
+                        .tint(LifePalette.rose)
+                        .accessibilityIdentifier("fitness.video.openInYouTube")
+                    }
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(video.title).font(.headline).foregroundStyle(LifePalette.cream)
