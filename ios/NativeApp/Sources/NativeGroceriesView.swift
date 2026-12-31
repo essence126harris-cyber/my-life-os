@@ -124,7 +124,7 @@ struct NativeGroceriesView: View {
                     }
                     HStack {
                         TextField("ZIP code",text:$zip).keyboardType(.numberPad).textFieldStyle(.roundedBorder).frame(maxWidth:160)
-                        Button("Find stores") { Task { await findStores() } }.buttonStyle(.borderedProminent).tint(bronze).disabled(zip.count != 5 || busy)
+                        Button("Find stores") { Task { await findStores() } }.buttonStyle(.borderedProminent).tint(bronze).disabled(busy)
                     }
                     if !stores.isEmpty {
                         Picker("Store",selection:$storeID) {

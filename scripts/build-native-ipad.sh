@@ -18,7 +18,7 @@ fi
 # the generated app's Info.plist through temporary, private build settings.
 BACKEND_XCCONFIG="$(mktemp "${TMPDIR:-/tmp}/mylifeos-supabase.XXXXXX")"
 chmod 600 "$BACKEND_XCCONFIG"
-printf 'SUPABASE_URL = %s\\nSUPABASE_PUBLISHABLE_KEY = %s\\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" > "$BACKEND_XCCONFIG"
+printf 'SUPABASE_URL = %s\nSUPABASE_PUBLISHABLE_KEY = %s\n' "$SUPABASE_URL" "$SUPABASE_PUBLISHABLE_KEY" > "$BACKEND_XCCONFIG"
 cleanup_backend_config() { rm -f "$BACKEND_XCCONFIG"; }
 trap cleanup_backend_config EXIT
 
