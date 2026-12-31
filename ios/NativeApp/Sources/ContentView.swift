@@ -1657,6 +1657,20 @@ private struct NativeMoneyView: View {
         guard let data = try? JSONEncoder().encode(budgets) else { return }
         UserDefaults.standard.set(data, forKey: "native.money.budgets.v1")
     }
+    @State private var showingSavedBillsRestoreConfirmation = false
+    @State private var savedBillsRestoreMessage: String?
+
+    private var recoverableDeviceBills: [NativeBill] {
+        let localBills = NativeWorkspaceStore().bills
+        return localBills.filter { local in
+            !workspace.bills.contains { current in
+                current.title.caseInsensitiveCompare(local.title) == .orderedSame &&
+                current.amount == local.amount &&
+                current.dueDate == local.dueDate
+            }
+        }
+    }
+
     private var monthBills: [NativeBill] {
         workspace.bills.filter { $0.dueDate.map { Calendar.current.isDate($0, equalTo: .now, toGranularity: .month) } ?? false }
     }
@@ -1690,6 +1704,17 @@ private struct NativeMoneyView: View {
             (searchText.isEmpty || $0.title.localizedCaseInsensitiveContains(searchText) || $0.category.localizedCaseInsensitiveContains(searchText) || $0.notes.localizedCaseInsensitiveContains(searchText))
         }.sorted { $0.date > $1.date }
     }
+    private let transactionCategoryOptions = ["Income", "Housing", "Transportation", "Groceries", "Dining", "Shopping", "Utilities", "Health", "Entertainment", "Travel", "Other"]
+
+    private func updateTransactionCategory(_ transaction: NativeMoneyTransaction, to category: String) {
+        guard let index = transactions.firstIndex(where: { $0.id == transaction.id }) else { return }
+        transactions[index].category = category
+        persistTransactions()
+        if selectedCategory != "All" && selectedCategory != category {
+            selectedCategory = "All"
+        }
+    }
+
     private var categories: [String] {
         ["All"] + Array(Set(transactions.map(\.category))).sorted()
     }
@@ -1727,6 +1752,21 @@ private struct NativeMoneyView: View {
         .fileImporter(isPresented: $showingStatementImporter, allowedContentTypes: [.commaSeparatedText, .plainText, .pdf], allowsMultipleSelection: false) { result in importStatement(result) }
         .alert("Bank statement import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) { Button("OK", role: .cancel) { importMessage = nil } } message: { Text(importMessage ?? "") }
         .sheet(isPresented: $showingBillEditor) { NativeBillEditor() }
+        .confirmationDialog("Restore saved bills from this iPad?", isPresented: $showingSavedBillsRestoreConfirmation, titleVisibility: .visible) {
+            Button("Copy \(recoverableDeviceBills.count) saved bills") {
+                let source = NativeWorkspaceStore().bills
+                let imported = workspace.mergeDeviceLocalBills(source)
+                savedBillsRestoreMessage = imported == 0
+                    ? "No new bills needed to be copied."
+                    : "\(imported) saved bill(s) restored. Existing bills were kept."
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This copies bills into the current workspace. It does not delete or overwrite your existing bills on this iPad.")
+        }
+        .alert("Saved bills", isPresented: Binding(get: { savedBillsRestoreMessage != nil }, set: { if !$0 { savedBillsRestoreMessage = nil } })) {
+            Button("OK", role: .cancel) { savedBillsRestoreMessage = nil }
+        } message: { Text(savedBillsRestoreMessage ?? "") }
         .sheet(item: $editingBill) { bill in NativeBillEditor(existing: bill) }
         .sheet(isPresented: Binding(get: { !pendingImportedTransactions.isEmpty }, set: { if !$0 { pendingImportedTransactions = [] } })) { NativeStatementImportReview(transactions: pendingImportedTransactions) { approved in transactions.append(contentsOf: approved); persistTransactions(); pendingImportedTransactions = []; importMessage = "Imported \(approved.count) reviewed transactions." } }
         .sheet(isPresented: $showingSavingsEditor) { NativeSavingsEditor() }
@@ -1979,6 +2019,19 @@ private struct NativeMoneyView: View {
                         Text(transaction.amount, format: .currency(code: Locale.current.currency?.identifier ?? "USD"))
                             .font(.subheadline.monospacedDigit()).foregroundStyle(LifePalette.cream)
                         Menu {
+                            Menu("Change category") {
+                                ForEach(transactionCategoryOptions, id: \.self) { category in
+                                    Button {
+                                        updateTransactionCategory(transaction, to: category)
+                                    } label: {
+                                        if transaction.category == category {
+                                            Label(category, systemImage: "checkmark")
+                                        } else {
+                                            Text(category)
+                                        }
+                                    }
+                                }
+                            }
                             Button("Delete transaction", role: .destructive) {
                                 transactions.removeAll { $0.id == transaction.id }
                                 persistTransactions()
@@ -2023,6 +2076,19 @@ private struct NativeMoneyView: View {
                 Text("BILLS & DUE DATES").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LifePalette.bronze)
                 Spacer()
                 Button { showingBillEditor = true } label: { Label("Add bill", systemImage: "plus") }.font(.subheadline.weight(.semibold)).tint(LifePalette.bronze)
+            }
+            if !recoverableDeviceBills.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Saved bills found on this iPad", systemImage: "arrow.uturn.backward.circle")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(LifePalette.cream)
+                    Text("\(recoverableDeviceBills.count) bill(s) are available in your previous device-local workspace. They can be copied here without deleting or replacing existing bills.")
+                        .font(.caption).foregroundStyle(LifePalette.muted)
+                    Button("Restore saved bills") { showingSavedBillsRestoreConfirmation = true }
+                        .font(.subheadline.weight(.semibold))
+                        .tint(LifePalette.lavender)
+                }
+                .padding(14)
+                .background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 12))
             }
             if workspace.bills.isEmpty {
                 emptyMoneyCard("Your bill list starts here.", detail: "Add a bill to track its amount, due date and payment status.")

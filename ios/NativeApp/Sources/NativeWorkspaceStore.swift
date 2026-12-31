@@ -322,6 +322,37 @@ final class NativeWorkspaceStore: ObservableObject {
     func updateBill(_ bill: NativeBill, title: String, amount: Decimal, dueDate: Date?) { let n=title.trimmingCharacters(in:.whitespacesAndNewlines); guard !n.isEmpty, amount >= 0, billsKey != nil, let i=bills.firstIndex(where:{$0.id == bill.id}) else{return}; bills[i].title=n; bills[i].amount=amount; bills[i].dueDate=dueDate; bills.sort { lhs, rhs in switch (lhs.dueDate,rhs.dueDate) { case let (a?,b?): return a < b; case (_?,nil): return true; case (nil,_?): return false; case (nil,nil): return lhs.title < rhs.title } }; save(bills,key:billsKey) }
     func toggleBillPaid(_ bill: NativeBill) { guard billsKey != nil, let i=bills.firstIndex(where:{$0.id == bill.id}) else{return}; bills[i].isPaid.toggle(); save(bills,key:billsKey) }
     func deleteBills(at offsets: IndexSet) { guard billsKey != nil else{return}; bills.remove(atOffsets:offsets); save(bills,key:billsKey) }
+
+    /// Copies legacy device-local bills into the current account workspace.
+    /// Existing bills are retained; matching title, amount and due-date records
+    /// are skipped so a repeated recovery attempt cannot create duplicates.
+    @discardableResult
+    func mergeDeviceLocalBills(_ source: [NativeBill]) -> Int {
+        guard billsKey != nil else { return 0 }
+        var imported = 0
+        for bill in source {
+            let alreadyExists = bills.contains {
+                $0.title.caseInsensitiveCompare(bill.title) == .orderedSame &&
+                $0.amount == bill.amount &&
+                $0.dueDate == bill.dueDate
+            }
+            guard !alreadyExists else { continue }
+            bills.append(bill)
+            imported += 1
+        }
+        if imported > 0 {
+            bills.sort { lhs, rhs in
+                switch (lhs.dueDate, rhs.dueDate) {
+                case let (a?, b?): return a < b
+                case (_?, nil): return true
+                case (nil, _?): return false
+                case (nil, nil): return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+                }
+            }
+            save(bills, key: billsKey)
+        }
+        return imported
+    }
     func updateSavings(_ record: NativeSavingsRecord) { guard savingsKey != nil, record.targetAmount >= 0, record.savedAmount >= 0, record.weeklyContribution >= 0 else{return}; savings=record; save(savings,key:savingsKey) }
     func updateWellness(waterOunces: Int? = nil, runningMiles: Double? = nil) { guard wellnessKey != nil else{return}; if let waterOunces { wellness.waterOunces=max(0,waterOunces) }; if let runningMiles, runningMiles.isFinite { wellness.runningMiles=max(0,runningMiles) }; save(wellness,key:wellnessKey) }
 
