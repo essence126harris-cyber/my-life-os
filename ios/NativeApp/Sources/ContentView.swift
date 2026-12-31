@@ -1940,13 +1940,17 @@ private struct NativeMoneyView: View {
         return rows.filter { transaction in
             let key = transaction.transactionID.map { "id:\($0)" } ??
                 "row:\(Calendar.current.startOfDay(for: transaction.date).timeIntervalSince1970)|\(transaction.title.lowercased())|\(transaction.amount)"
-            seen.insert(key).inserted &&
-                !transactions.contains { existing in
-                    if let id = transaction.transactionID, let existingID = existing.transactionID { return id == existingID }
-                    return Calendar.current.isDate(existing.date, inSameDayAs: transaction.date) &&
-                        existing.title.caseInsensitiveCompare(transaction.title) == .orderedSame &&
-                        existing.amount == transaction.amount
+            let isNewInImport = seen.insert(key).inserted
+            guard isNewInImport else { return false }
+            let alreadySaved = transactions.contains { existing in
+                if let id = transaction.transactionID, let existingID = existing.transactionID {
+                    return id == existingID
                 }
+                return Calendar.current.isDate(existing.date, inSameDayAs: transaction.date) &&
+                    existing.title.caseInsensitiveCompare(transaction.title) == .orderedSame &&
+                    existing.amount == transaction.amount
+            }
+            return !alreadySaved
         }
     }
 
