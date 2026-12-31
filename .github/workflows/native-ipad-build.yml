@@ -58,3 +58,13 @@ jobs:
             artifacts/My-Life-OS-iPad-Smoke-Test.png
           if-no-files-found: error
           retention-days: 7
+
+      - name: Upload unsigned device IPA for Sideloadly
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-life-os-native-ipad-device-ipa
+          path: |
+            artifacts/My-Life-OS-Native-iPad.ipa
+            artifacts/My-Life-OS-Native-iPad.ipa.sha256
+          if-no-files-found: error
+          retention-days: 7
