@@ -442,53 +442,86 @@ struct ContentView: View {
     }
 }
 
-private struct TodaySpotifyPlaylistCard: View {
-    private let playlistURL = URL(string: "https://open.spotify.com/embed/playlist/37i9dQZF1DX6VDO8a6cQME")!
+private struct DailySong: Identifiable {
+    let title: String
+    let artist: String
+    let note: String
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("90s R&B")
-                        .font(.system(size: 23, weight: .regular, design: .serif))
-                        .foregroundStyle(LifePalette.cream)
-                    Text("A little nostalgia for your day")
-                        .font(.caption)
-                        .foregroundStyle(LifePalette.muted)
-                }
-                Spacer()
-                Image(systemName: "music.note")
-                    .font(.title3)
-                    .foregroundStyle(LifePalette.bronze)
-            }
-            SpotifyPlaylistWebView(url: playlistURL)
-                .frame(height: 352)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .accessibilityIdentifier("dashboard.spotify90sRNB.player")
-        }
-        .padding(16)
-        .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
-        .accessibilityIdentifier("dashboard.spotify90sRNB")
+    var id: String { "\(title)-\(artist)" }
+
+    var spotifySearchURL: URL {
+        var components = URLComponents(string: "https://open.spotify.com/search")!
+        components.queryItems = [URLQueryItem(name: "query", value: "\(title) \(artist)")]
+        return components.url!
     }
 }
 
-private struct SpotifyPlaylistWebView: UIViewRepresentable {
-    let url: URL
+private struct SongOfTheDayCard: View {
+    private let songs: [DailySong] = [
+        DailySong(title: "Good Days", artist: "SZA", note: "A gentle reminder to leave room for better days."),
+        DailySong(title: "Ascension (Don't Ever Wonder)", artist: "Maxwell", note: "Smooth, soulful energy for whatever is ahead."),
+        DailySong(title: "Get You", artist: "Daniel Caesar feat. Kali Uchis", note: "A dreamy little reset for your day."),
+        DailySong(title: "Focus", artist: "H.E.R.", note: "Slow down, tune in, and give yourself some grace."),
+        DailySong(title: "Sweet Love", artist: "Anita Baker", note: "A timeless dose of grown-and-sexy R&B."),
+        DailySong(title: "Damage", artist: "H.E.R.", note: "For when the mood calls for a little drama."),
+        DailySong(title: "On & On", artist: "Erykah Badu", note: "Keep your rhythm and let the day unfold."),
+        DailySong(title: "So Into You", artist: "Tamia", note: "A little 90s R&B warmth never hurts."),
+        DailySong(title: "Best Part", artist: "Daniel Caesar feat. H.E.R.", note: "Soft, sweet, and easy to keep on repeat."),
+        DailySong(title: "Golden", artist: "Jill Scott", note: "A reminder to make today feel like yours.")
+    ]
 
-    func makeUIView(context: Context) -> WKWebView {
-        let configuration = WKWebViewConfiguration()
-        let view = WKWebView(frame: .zero, configuration: configuration)
-        view.backgroundColor = UIColor(red: 0.055, green: 0.047, blue: 0.060, alpha: 1)
-        view.isOpaque = false
-        view.scrollView.backgroundColor = view.backgroundColor
-        view.scrollView.isScrollEnabled = true
-        view.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
-        return view
+    private var song: DailySong {
+        let day = Calendar.current.ordinality(of: .day, in: .year, for: .now) ?? 1
+        return songs[(day - 1) % songs.count]
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {
-        guard view.url == nil else { return }
-        view.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
+    var body: some View {
+        HStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(LinearGradient(colors: [LifePalette.rose.opacity(0.95), LifePalette.lavender.opacity(0.75), LifePalette.panelRaised], startPoint: .topLeading, endPoint: .bottomTrailing))
+                Image(systemName: "waveform")
+                    .font(.system(size: 34, weight: .light))
+                    .foregroundStyle(LifePalette.cream)
+                Image(systemName: "music.note")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(LifePalette.cream)
+                    .offset(x: 24, y: -24)
+            }
+            .frame(width: 92, height: 92)
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text("SONG OF THE DAY")
+                    .font(.caption2.weight(.bold))
+                    .tracking(1.4)
+                    .foregroundStyle(LifePalette.bronze)
+                Text(song.title)
+                    .font(.system(size: 20, weight: .regular, design: .serif))
+                    .foregroundStyle(LifePalette.cream)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(song.artist)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(LifePalette.muted)
+                    .lineLimit(1)
+                Text(song.note)
+                    .font(.caption)
+                    .foregroundStyle(LifePalette.muted)
+                    .lineLimit(2)
+                Link(destination: song.spotifySearchURL) {
+                    Label("Listen on Spotify", systemImage: "play.circle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(LifePalette.rose)
+                }
+                .padding(.top, 2)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(15)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
+        .accessibilityIdentifier("dashboard.songOfTheDay")
     }
 }
 
@@ -510,7 +543,7 @@ private struct TodayView: View {
             VStack(alignment: .leading, spacing: 22) {
                 header
                 TodayWeatherCard()
-                TodaySpotifyPlaylistCard()
+                SongOfTheDayCard()
                 HStack(spacing: 12) {
                     MetricTile(title: "OPEN TASKS", value: "\(outstandingTasks.count)", symbol: "checklist", accent: LifePalette.bronze).accessibilityIdentifier("dashboard.metric.openTasks")
                     MetricTile(title: "NOTES SAVED", value: "\(workspace.notes.count)", symbol: "note.text", accent: LifePalette.rose).accessibilityIdentifier("dashboard.metric.notesSaved")
