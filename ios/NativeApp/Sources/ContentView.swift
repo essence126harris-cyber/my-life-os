@@ -1686,7 +1686,7 @@ private struct NativeMoneyView: View {
                     return
                 }
                 let lines = text.components(separatedBy: .newlines)
-                let periodPattern = #"(?i)([A-Z][a-z]+)\\s+(\\d{1,2}),\\s+(\\d{4})\\s+through\\s+([A-Z][a-z]+)\\s+(\\d{1,2}),\\s+(\\d{4})"#
+                let periodPattern = #"(?i)([A-Z][a-z]+)\s+(\d{1,2}),\s+(\d{4})\s+through\s+([A-Z][a-z]+)\s+(\d{1,2}),\s+(\d{4})"#
                 let periodRegex = try NSRegularExpression(pattern: periodPattern)
                 let nsText = text as NSString
                 let periodMatch = periodRegex.firstMatch(in: text, range: NSRange(location: 0, length: nsText.length))
@@ -1704,7 +1704,7 @@ private struct NativeMoneyView: View {
                     formatter.dateFormat = "MMMM d yyyy"
                     return formatter.date(from: value)
                 }
-                let rowPattern = #"^\\s*(\\d{2}/\\d{2})\\s+(.+?)\\s+(-?\\$?[\\d,]+\\.\\d{2})\\s+(-?\\$?[\\d,]+\\.\\d{2})\\s*$"#
+                let rowPattern = #"^\s*(\d{2}/\d{2})\s+(.+?)\s+(-?\$?[\d,]+\.\d{2})\s+(-?\$?[\d,]+\.\d{2})\s*$"#
                 let rowRegex = try NSRegularExpression(pattern: rowPattern)
                 var parsed: [NativeMoneyTransaction] = []
                 var seen = Set<String>()
