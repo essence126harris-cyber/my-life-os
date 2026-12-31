@@ -1617,6 +1617,7 @@ private struct NativeMoneyTransaction: Identifiable, Codable, Equatable {
     var category: String
     var amount: Decimal
     var notes: String
+    var transactionID: String? = nil
 }
 
 private struct NativeMoneyBudget: Identifiable, Codable, Equatable {
@@ -1689,12 +1690,12 @@ private struct NativeMoneyView: View {
     private var previousMonth: Date {
         Calendar.current.date(byAdding: .month, value: -1, to: selectedMonth) ?? selectedMonth
     }
-    private var currentSpend: Decimal { monthTransactions.filter { $0.category != "Income" }.reduce(0) { $0 + $1.amount } }
+    private var currentSpend: Decimal { monthTransactions.filter { $0.category != "Income" && $0.category != "Transfers" }.reduce(0) { $0 + $1.amount } }
     private var previousSpend: Decimal {
-        transactions.filter { $0.category != "Income" && Calendar.current.isDate($0.date, equalTo: previousMonth, toGranularity: .month) }.reduce(0) { $0 + $1.amount }
+        transactions.filter { $0.category != "Income" && $0.category != "Transfers" && Calendar.current.isDate($0.date, equalTo: previousMonth, toGranularity: .month) }.reduce(0) { $0 + $1.amount }
     }
     private var categoryTotals: [(category: String, amount: Decimal)] {
-        Dictionary(grouping: monthTransactions.filter { $0.category != "Income" }, by: \.category)
+        Dictionary(grouping: monthTransactions.filter { $0.category != "Income" && $0.category != "Transfers" }, by: \.category)
             .map { (category: $0.key, amount: $0.value.reduce(0) { $0 + $1.amount }) }
             .sorted { $0.amount > $1.amount }
     }
@@ -1704,7 +1705,7 @@ private struct NativeMoneyView: View {
             (searchText.isEmpty || $0.title.localizedCaseInsensitiveContains(searchText) || $0.category.localizedCaseInsensitiveContains(searchText) || $0.notes.localizedCaseInsensitiveContains(searchText))
         }.sorted { $0.date > $1.date }
     }
-    private let transactionCategoryOptions = ["Income", "Housing", "Transportation", "Groceries", "Dining", "Shopping", "Utilities", "Health", "Entertainment", "Travel", "Other"]
+    private let transactionCategoryOptions = ["Income", "Transfers", "Housing", "Transportation", "Groceries", "Dining", "Shopping", "Utilities", "Health", "Entertainment", "Travel", "Other"]
 
     private func updateTransactionCategory(_ transaction: NativeMoneyTransaction, to category: String) {
         guard let index = transactions.firstIndex(where: { $0.id == transaction.id }) else { return }
@@ -1798,78 +1799,24 @@ private struct NativeMoneyView: View {
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
             let ext = url.pathExtension.lowercased()
-            let text: String
+            let sourceText: String
             if ext == "pdf" {
                 guard let document = PDFDocument(url: url) else { throw CocoaError(.fileReadCorruptFile) }
-                text = (0..<document.pageCount).compactMap { document.page(at: $0)?.string }.joined(separator: "\n")
-                guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                sourceText = (0..<document.pageCount).compactMap { document.page(at: $0)?.string }.joined(separator: "\n")
+                guard !sourceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     importMessage = "This PDF has no selectable text. Scanned statements need OCR before they can be imported."
                     return
                 }
-                let lines = text.components(separatedBy: .newlines)
-                let periodPattern = #"(?i)([A-Z][a-z]+)\s+(\d{1,2}),\s+(\d{4})\s+through\s+([A-Z][a-z]+)\s+(\d{1,2}),\s+(\d{4})"#
-                let periodRegex = try NSRegularExpression(pattern: periodPattern)
-                let nsText = text as NSString
-                let periodMatch = periodRegex.firstMatch(in: text, range: NSRange(location: 0, length: nsText.length))
-                let periodStart: Date? = periodMatch.flatMap { match in
-                    let value = nsText.substring(with: match.range(at: 1)) + " " + nsText.substring(with: match.range(at: 2)) + " " + nsText.substring(with: match.range(at: 3))
-                    let formatter = DateFormatter()
-                    formatter.locale = Locale(identifier: "en_US_POSIX")
-                    formatter.dateFormat = "MMMM d yyyy"
-                    return formatter.date(from: value)
-                }
-                let periodEnd: Date? = periodMatch.flatMap { match in
-                    let value = nsText.substring(with: match.range(at: 4)) + " " + nsText.substring(with: match.range(at: 5)) + " " + nsText.substring(with: match.range(at: 6))
-                    let formatter = DateFormatter()
-                    formatter.locale = Locale(identifier: "en_US_POSIX")
-                    formatter.dateFormat = "MMMM d yyyy"
-                    return formatter.date(from: value)
-                }
-                let rowPattern = #"^\s*(\d{2}/\d{2})\s+(.+?)\s+(-?\$?[\d,]+\.\d{2})\s+(-?\$?[\d,]+\.\d{2})\s*$"#
-                let rowRegex = try NSRegularExpression(pattern: rowPattern)
-                var parsed: [NativeMoneyTransaction] = []
-                var seen = Set<String>()
-                for line in lines {
-                    let nsLine = line as NSString
-                    guard let match = rowRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) else { continue }
-                    let dateText = nsLine.substring(with: match.range(at: 1))
-                    let description = nsLine.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespacesAndNewlines)
-                    let amountText = nsLine.substring(with: match.range(at: 3)).replacingOccurrences(of: "$", with: "").replacingOccurrences(of: ",", with: "")
-                    guard let statementAmount = Decimal(string: amountText), statementAmount != 0 else { continue }
-                    let lower = description.lowercased()
-                    guard !lower.contains("beginning balance"), !lower.contains("ending balance"),
-                          !lower.contains("total deposits"), !lower.contains("total withdrawals") else { continue }
-                    let formatter = DateFormatter()
-                    formatter.locale = Locale(identifier: "en_US_POSIX")
-                    formatter.dateFormat = "MM/dd/yyyy"
-                    let parts = dateText.split(separator: "/").compactMap { Int($0) }
-                    guard parts.count == 2 else { continue }
-                    let years = Array(Set([periodStart, periodEnd].compactMap { $0 }.map { Calendar.current.component(.year, from: $0) } + [Calendar.current.component(.year, from: .now)]))
-                    let candidates = years.compactMap { formatter.date(from: String(format: "%02d/%02d/%04d", parts[0], parts[1], $0)) }
-                    let transactionDate = candidates.first(where: { date in
-                        (periodStart == nil || date >= periodStart!) && (periodEnd == nil || date <= periodEnd!)
-                    }) ?? candidates.first ?? .now
-                    let key = dateText + "|" + description + "|" + amountText
-                    guard seen.insert(key).inserted else { continue }
-                    let isDeposit = statementAmount > 0
-                    let category = isDeposit ? "Income"
-                        : ["kroger", "grocery", "market"].contains(where: lower.contains) ? "Groceries"
-                        : ["gas", "fuel", "shell", "exxon", "amoco"].contains(where: lower.contains) ? "Transportation"
-                        : ["rent", "mortgage", "zelle payment to"].contains(where: lower.contains) ? "Housing"
-                        : ["electric", "water", "utility", "phone", "internet", "domenergysc"].contains(where: lower.contains) ? "Utilities"
-                        : ["restaurant", "cafe", "coffee", "starbucks", "mcdonald", "sonic", "raising cane", "food spot"].contains(where: lower.contains) ? "Dining"
-                        : ["cvs", "walmart", "academy", "j crew"].contains(where: lower.contains) ? "Shopping" : "Other"
-                    parsed.append(NativeMoneyTransaction(date: transactionDate, title: description, category: category, amount: abs(statementAmount), notes: isDeposit ? "Deposit imported from bank statement" : "Imported from bank statement"))
-                }
+                let parsed = parseBankStatementPDF(sourceText)
                 guard !parsed.isEmpty else {
-                    importMessage = "No transaction rows were found. Make sure the PDF has selectable text and shows transaction dates, descriptions, amounts, and balances."
+                    importMessage = "I couldn't identify transaction rows in this PDF. Supported formats are Chase and SoFi selectable-text statements. Try exporting a CSV if this PDF is scanned."
                     return
                 }
-                pendingImportedTransactions = parsed
+                pendingImportedTransactions = removeDuplicateImportRows(parsed)
                 return
             }
-            text = try String(contentsOf: url, encoding: .utf8)
-            let rows = text.split(whereSeparator: \.isNewline).map(String.init)
+            sourceText = try String(contentsOf: url, encoding: .utf8)
+            let rows = sourceText.split(whereSeparator: \.isNewline).map(String.init)
             guard let header = rows.first?.lowercased(), header.contains("date"), header.contains("amount"),
                   header.contains("description") || header.contains("memo") else {
                 importMessage = "CSV must include Date, Description (or Memo), and Amount columns."
@@ -1877,27 +1824,130 @@ private struct NativeMoneyView: View {
             }
             let trimCharacters = CharacterSet(charactersIn: " \u{22}")
             let headers = rows[0].split(separator: ",").map { $0.trimmingCharacters(in: trimCharacters).lowercased() }
-            guard let di = headers.firstIndex(of: "date"),
+            guard let di = headers.firstIndex(where: { $0 == "date" || $0 == "transaction date" }),
                   let ti = headers.firstIndex(where: { $0.contains("description") || $0 == "memo" }),
-                  let ai = headers.firstIndex(of: "amount") else { importMessage = "Could not identify the required CSV columns."; return }
+                  let ai = headers.firstIndex(where: { $0 == "amount" || $0 == "transaction amount" }) else {
+                importMessage = "Could not identify the required CSV columns."
+                return
+            }
+            let idIndex = headers.firstIndex(where: { $0.contains("transaction id") || $0 == "id" })
             var parsed: [NativeMoneyTransaction] = []
             for row in rows.dropFirst() {
                 let fields = row.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: trimCharacters) }
                 guard fields.count > max(di, ti, ai),
-                      let amount = Decimal(string: fields[ai].replacingOccurrences(of: "$", with: "").replacingOccurrences(of: ",", with: "")), amount != 0 else { continue }
-                let formatter = DateFormatter(); formatter.locale = Locale(identifier: "en_US_POSIX"); formatter.dateFormat = "yyyy-MM-dd"
-                let date = formatter.date(from: fields[di]) ?? { formatter.dateFormat = "M/d/yyyy"; return formatter.date(from: fields[di]) }() ?? .now
-                let description = fields[ti], lower = description.lowercased()
-                let category = ["kroger", "grocery", "market"].contains(where: lower.contains) ? "Groceries"
-                    : ["gas", "fuel", "shell", "exxon"].contains(where: lower.contains) ? "Transportation"
-                    : ["rent", "mortgage"].contains(where: lower.contains) ? "Housing"
-                    : ["electric", "water", "utility", "phone", "internet"].contains(where: lower.contains) ? "Utilities"
-                    : ["restaurant", "cafe", "coffee", "starbucks"].contains(where: lower.contains) ? "Dining" : "Other"
-                parsed.append(NativeMoneyTransaction(date: date, title: description, category: category, amount: abs(amount), notes: "Imported from bank statement"))
+                      let amount = parseStatementAmount(fields[ai]), amount != 0 else { continue }
+                let date = parseStatementDate(fields[di]) ?? .now
+                let description = fields[ti]
+                let category = suggestedCategory(for: description, amount: amount)
+                let transactionID = idIndex.flatMap { fields.indices.contains($0) ? fields[$0] : nil }
+                parsed.append(NativeMoneyTransaction(date: date, title: description, category: category, amount: abs(amount), notes: "Imported from bank statement", transactionID: transactionID))
             }
-            guard !parsed.isEmpty else { importMessage = "No transactions were found in that CSV."; return }
-            pendingImportedTransactions = parsed
+            let unique = removeDuplicateImportRows(parsed)
+            guard !unique.isEmpty else { importMessage = "No new transactions were found in that CSV. It may be empty or already imported."; return }
+            pendingImportedTransactions = unique
         } catch { importMessage = "Could not read this file. Please check the format and try again." }
+    }
+
+    private func parseBankStatementPDF(_ text: String) -> [NativeMoneyTransaction] {
+        let lines = text.components(separatedBy: .newlines)
+        let isSoFi = text.localizedCaseInsensitiveContains("SoFi Bank") ||
+            (text.localizedCaseInsensitiveContains("Transaction ID:") && text.localizedCaseInsensitiveContains("Checking Account"))
+        let periodPattern = #"(?i)([A-Z][a-z]+)\s+(\d{1,2}),\s+(\d{4})\s+through\s+([A-Z][a-z]+)\s+(\d{1,2}),\s+(\d{4})"#
+        let periodRegex = try? NSRegularExpression(pattern: periodPattern)
+        let nsText = text as NSString
+        let periodMatch = periodRegex?.firstMatch(in: text, range: NSRange(location: 0, length: nsText.length))
+        let periodStart = periodMatch.flatMap { statementDate(from: nsText.substring(with: $0.range(at: 1)) + " " + nsText.substring(with: $0.range(at: 2)) + " " + nsText.substring(with: $0.range(at: 3)), format: "MMMM d yyyy") }
+        let periodEnd = periodMatch.flatMap { statementDate(from: nsText.substring(with: $0.range(at: 4)) + " " + nsText.substring(with: $0.range(at: 5)) + " " + nsText.substring(with: $0.range(at: 6)), format: "MMMM d yyyy") }
+        let sofiPattern = #"^\s*([A-Z][a-z]{2}\s+\d{1,2},\s+\d{4})\s+(.+?)\s+(-?\$?[\d,]+\.\d{2})\s+(-?\$?[\d,]+\.\d{2})\s*$"#
+        let chasePattern = #"^\s*(\d{2}/\d{2})\s+(.+?)\s+(-?\$?[\d,]+\.\d{2})\s+(-?\$?[\d,]+\.\d{2})\s*$"#
+        guard let rowRegex = try? NSRegularExpression(pattern: isSoFi ? sofiPattern : chasePattern) else { return [] }
+        var parsed: [NativeMoneyTransaction] = []
+        var seen = Set<String>()
+        for line in lines {
+            if let idRange = line.range(of: #"Transaction ID:\s*([A-Za-z0-9-]+)"#, options: .regularExpression),
+               let last = parsed.indices.last {
+                let idText = String(line[idRange])
+                let id = idText.replacingOccurrences(of: "Transaction ID:", with: "").trimmingCharacters(in: .whitespaces)
+                parsed[last].transactionID = id
+                continue
+            }
+            let nsLine = line as NSString
+            guard let match = rowRegex.firstMatch(in: line, range: NSRange(location: 0, length: nsLine.length)) else { continue }
+            let dateText = nsLine.substring(with: match.range(at: 1))
+            let description = nsLine.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let amount = parseStatementAmount(nsLine.substring(with: match.range(at: 3))), amount != 0 else { continue }
+            let lower = description.lowercased()
+            guard !lower.contains("beginning balance"), !lower.contains("ending balance"),
+                  !lower.contains("total deposits"), !lower.contains("total withdrawals") else { continue }
+            let date: Date?
+            if isSoFi {
+                date = parseStatementDate(dateText)
+            } else {
+                let parts = dateText.split(separator: "/").compactMap { Int($0) }
+                let years = Array(Set([periodStart, periodEnd].compactMap { $0 }.map { Calendar.current.component(.year, from: $0) } + [Calendar.current.component(.year, from: .now)]))
+                date = parts.count == 2 ? years.compactMap { statementDate(from: String(format: "%02d/%02d/%04d", parts[0], parts[1], $0), format: "MM/dd/yyyy") }.first(where: { value in
+                    (periodStart == nil || value >= periodStart!) && (periodEnd == nil || value <= periodEnd!)
+                }) : nil
+            }
+            guard let transactionDate = date else { continue }
+            let key = "\(Calendar.current.startOfDay(for: transactionDate).timeIntervalSince1970)|\(lower)|\(amount)"
+            guard seen.insert(key).inserted else { continue }
+            let category = suggestedCategory(for: description, amount: amount)
+            parsed.append(NativeMoneyTransaction(date: transactionDate, title: description, category: category, amount: abs(amount), notes: isSoFi ? "Imported from SoFi statement" : "Imported from Chase statement"))
+        }
+        return parsed
+    }
+
+    private func statementDate(from value: String, format: String) -> Date? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = format
+        return formatter.date(from: value)
+    }
+
+    private func parseStatementDate(_ value: String) -> Date? {
+        for format in ["MMM d, yyyy", "MMMM d, yyyy", "yyyy-MM-dd", "M/d/yyyy", "MM/dd/yyyy"] {
+            if let date = statementDate(from: value.trimmingCharacters(in: .whitespacesAndNewlines), format: format) { return date }
+        }
+        return nil
+    }
+
+    private func parseStatementAmount(_ value: String) -> Decimal? {
+        let cleaned = value.replacingOccurrences(of: "$", with: "")
+            .replacingOccurrences(of: ",", with: "")
+            .replacingOccurrences(of: "−", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return Decimal(string: cleaned)
+    }
+
+    private func suggestedCategory(for description: String, amount: Decimal) -> String {
+        let lower = description.lowercased()
+        if ["from savings", "to savings", "to checking", "from checking", "transfer"].contains(where: lower.contains) { return "Transfers" }
+        if amount > 0 { return "Income" }
+        if ["kroger", "grocery", "publix", "food lion", "walmart grocery"].contains(where: lower.contains) { return "Groceries" }
+        if ["gas", "fuel", "shell", "exxon", "amoco", "qt ", "quicktrip"].contains(where: lower.contains) { return "Transportation" }
+        if ["rent", "mortgage", "zelle payment to"].contains(where: lower.contains) { return "Housing" }
+        if ["electric", "water", "utility", "phone", "internet", "domenergysc", "spectrum"].contains(where: lower.contains) { return "Utilities" }
+        if ["restaurant", "cafe", "coffee", "starbucks", "mcdonald", "sonic", "raising cane", "food spot", "taco bell", "olive garden", "wingstop", "zaxby"].contains(where: lower.contains) { return "Dining" }
+        if ["cvs", "walgreens", "academy", "j crew", "uniqlo", "target", "sephora", "petsmart"].contains(where: lower.contains) { return "Shopping" }
+        if ["interest earned"].contains(where: lower.contains) { return "Income" }
+        return "Other"
+    }
+
+    private func removeDuplicateImportRows(_ rows: [NativeMoneyTransaction]) -> [NativeMoneyTransaction] {
+        var seen = Set<String>()
+        return rows.filter { transaction in
+            let key = transaction.transactionID.map { "id:\($0)" } ??
+                "row:\(Calendar.current.startOfDay(for: transaction.date).timeIntervalSince1970)|\(transaction.title.lowercased())|\(transaction.amount)"
+            seen.insert(key).inserted &&
+                !transactions.contains { existing in
+                    if let id = transaction.transactionID, let existingID = existing.transactionID { return id == existingID }
+                    return Calendar.current.isDate(existing.date, inSameDayAs: transaction.date) &&
+                        existing.title.caseInsensitiveCompare(transaction.title) == .orderedSame &&
+                        existing.amount == transaction.amount
+                }
+        }
     }
 
     private var spendingSection: some View {
@@ -2137,7 +2187,7 @@ private struct NativeStatementImportReview: View {
         NavigationStack {
             List {
                 Section("Review before importing") {
-                    Text("Check each description and amount. PDF dates may need verification; imported PDF entries are initially dated today.")
+                    Text("Review the detected bank, transaction dates, descriptions, amounts, and suggested categories. You can edit any category before importing.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 ForEach($transactions) { $transaction in
@@ -2145,7 +2195,7 @@ private struct NativeStatementImportReview: View {
                         TextField("Description", text: $transaction.title)
                         HStack {
                             TextField("Amount", value: $transaction.amount, format: .number).keyboardType(.decimalPad)
-                            Picker("Category", selection: $transaction.category) { ForEach(["Income","Housing","Transportation","Groceries","Dining","Shopping","Utilities","Health","Entertainment","Travel","Other"], id: \.self) { Text($0).tag($0) } }.labelsHidden()
+                            Picker("Category", selection: $transaction.category) { ForEach(["Income","Transfers","Housing","Transportation","Groceries","Dining","Shopping","Utilities","Health","Entertainment","Travel","Other"], id: \.self) { Text($0).tag($0) } }.labelsHidden()
                         }
                         DatePicker("Date", selection: $transaction.date, displayedComponents: .date)
                     }.padding(.vertical, 4)
