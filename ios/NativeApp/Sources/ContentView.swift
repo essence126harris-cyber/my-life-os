@@ -53,40 +53,44 @@ private extension Color {
     }
 }
 
+private enum AnimalPrintAssets {
+    static func image(for style: String) -> UIImage? {
+        let file = style == "zebra" ? "zebra-print" : "animal-print-reference"
+        guard let url = Bundle.main.url(forResource: file, withExtension: "jpeg"),
+              let source = UIImage(contentsOfFile: url.path),
+              let cgImage = source.cgImage else { return nil }
+        guard style != "zebra" else { return source }
+        // The existing reference sheet is a 2-column, 3-row collection of real fur textures.
+        let column: Int
+        let row: Int
+        switch style {
+        case "cheetah": column = 1; row = 0
+        case "leopard": column = 0; row = 1
+        case "tiger": column = 0; row = 2
+        default: return nil
+        }
+        let width = cgImage.width / 2
+        let height = cgImage.height / 3
+        let rect = CGRect(x: column * width, y: row * height, width: width, height: height)
+        guard let cropped = cgImage.cropping(to: rect) else { return source }
+        return UIImage(cgImage: cropped, scale: source.scale, orientation: source.imageOrientation)
+    }
+}
+
 private struct ThemePrintOverlay: View {
     @AppStorage("myLifeOS.animalPrint") private var printStyle = "none"
     var body: some View {
-        Canvas { context, size in
-            let mark = Color.primary.opacity(0.075)
-            switch printStyle {
-            case "zebra":
-                for index in 0..<12 {
-                    let x = CGFloat(index) * size.width / 9 - 40
-                    var path = Path()
-                    path.move(to: CGPoint(x: x, y: -20))
-                    path.addCurve(to: CGPoint(x: x + 32, y: size.height + 20), control1: CGPoint(x: x + 95, y: size.height * 0.28), control2: CGPoint(x: x - 65, y: size.height * 0.68))
-                    context.stroke(path, with: .color(mark), lineWidth: 13)
-                }
-            case "leopard", "cheetah":
-                for row in 0..<(Int(size.height / 42) + 1) {
-                    for column in 0..<(Int(size.width / 48) + 1) {
-                        let rect = CGRect(x: CGFloat(column) * 48 + CGFloat((row % 2) * 17), y: CGFloat(row) * 42, width: printStyle == "leopard" ? 22 : 8, height: printStyle == "leopard" ? 17 : 8)
-                        if printStyle == "leopard" { context.stroke(Path(ellipseIn: rect), with: .color(mark), lineWidth: 4) }
-                        else { context.fill(Path(ellipseIn: rect), with: .color(mark)) }
-                    }
-                }
-            case "snakeskin":
-                for row in 0..<(Int(size.height / 30) + 2) {
-                    for column in 0..<(Int(size.width / 42) + 2) {
-                        let rect = CGRect(x: CGFloat(column) * 42 + CGFloat((row % 2) * 21), y: CGFloat(row) * 30, width: 42, height: 30)
-                        var scale = Path()
-                        scale.addRoundedRect(in: rect, cornerSize: CGSize(width: 15, height: 15))
-                        context.stroke(scale, with: .color(mark), lineWidth: 1.4)
-                    }
-                }
-            default: break
+        Group {
+            if printStyle != "none", let texture = AnimalPrintAssets.image(for: printStyle) {
+                Image(uiImage: texture)
+                    .resizable()
+                    .scaledToFill()
+                    .opacity(0.20)
+                    .clipped()
             }
-        }.allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -104,7 +108,7 @@ private struct ThemeStudioView: View {
         ("plumNoir", "Plum Noir", Color(red: 0.075, green: 0.045, blue: 0.095), Color(red: 0.78, green: 0.64, blue: 0.91)),
         ("forest", "Forest", Color(red: 0.035, green: 0.075, blue: 0.060), Color(red: 0.68, green: 0.79, blue: 0.61))
     ]
-    private let prints = ["none", "zebra", "leopard", "cheetah", "snakeskin"]
+    private let prints = ["none", "zebra", "leopard", "cheetah", "tiger"]
     private let gridColumns = [GridItem(.flexible()), GridItem(.flexible())]
 
     var body: some View {
@@ -170,14 +174,28 @@ private struct ThemeStudioView: View {
             LazyVGrid(columns: gridColumns, spacing: 10) {
                 ForEach(prints, id: \.self) { printName in
                     Button { animalPrint = printName } label: {
-                        HStack {
-                            Text(printName == "none" ? "No print" : printName.capitalized)
-                            Spacer()
-                            if animalPrint == printName { Image(systemName: "checkmark.circle.fill") }
+                        VStack(alignment: .leading, spacing: 8) {
+                            Group {
+                                if printName == "none" {
+                                    RoundedRectangle(cornerRadius: 9).fill(LifePalette.panelRaised)
+                                        .overlay(Image(systemName: "circle.slash").foregroundStyle(LifePalette.muted))
+                                } else if let texture = AnimalPrintAssets.image(for: printName) {
+                                    Image(uiImage: texture).resizable().scaledToFill()
+                                } else {
+                                    RoundedRectangle(cornerRadius: 9).fill(LifePalette.panelRaised)
+                                }
+                            }
+                            .frame(height: 76)
+                            .clipShape(RoundedRectangle(cornerRadius: 9))
+                            HStack {
+                                Text(printName == "none" ? "No print" : printName.capitalized)
+                                Spacer(minLength: 2)
+                                if animalPrint == printName { Image(systemName: "checkmark.circle.fill").foregroundStyle(LifePalette.bronze) }
+                            }
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(LifePalette.cream)
                         }
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(LifePalette.cream)
-                        .padding(14)
+                        .padding(10)
                         .frame(maxWidth: .infinity)
                         .background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(animalPrint == printName ? LifePalette.bronze : .clear, lineWidth: 1.5))
