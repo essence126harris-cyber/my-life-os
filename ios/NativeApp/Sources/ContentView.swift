@@ -442,67 +442,6 @@ struct ContentView: View {
     }
 }
 
-private struct DailyGreetingCard: View {
-    private var isNight: Bool {
-        let hour = Calendar.current.component(.hour, from: .now)
-        return hour >= 18 || hour < 6
-    }
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 60)) { context in
-            let hour = Calendar.current.component(.hour, from: context.date)
-            let night = hour >= 18 || hour < 6
-
-            HStack(spacing: 16) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 20)
-                        .fill(night ? Color(red: 0.28, green: 0.18, blue: 0.28) : Color(red: 0.96, green: 0.82, blue: 0.74))
-                    Text("👩🏾‍🦱")
-                        .font(.system(size: 52))
-                        .offset(y: -3)
-                    Image(systemName: night ? "moon.stars.fill" : "sun.max.fill")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(night ? Color(red: 0.94, green: 0.78, blue: 0.86) : Color(red: 0.82, green: 0.48, blue: 0.18))
-                        .offset(x: 31, y: -30)
-                }
-                .frame(width: 88, height: 104)
-                .clipShape(RoundedRectangle(cornerRadius: 20))
-
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(night ? "Good Night, Essence! ♡" : "Good Morning, Essence! ♡")
-                        .font(.system(size: 23, weight: .medium, design: .serif))
-                        .foregroundStyle(LifePalette.cream)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(night ? "Pajamas on. Take a breath and let today go." : "Your leopard-print look is ready. Make today count.")
-                        .font(.subheadline)
-                        .foregroundStyle(LifePalette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(night ? "NIGHTTIME • PAJAMA MODE" : "MORNING • MAIN CHARACTER ENERGY")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .tracking(1.1)
-                        .foregroundStyle(LifePalette.bronze)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                LinearGradient(
-                    colors: night
-                        ? [Color(red: 0.22, green: 0.14, blue: 0.23), LifePalette.panel]
-                        : [Color(red: 0.31, green: 0.20, blue: 0.18), LifePalette.panel],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                in: RoundedRectangle(cornerRadius: 22)
-            )
-            .overlay(RoundedRectangle(cornerRadius: 22).stroke(LifePalette.bronze.opacity(0.35), lineWidth: 1))
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("dashboard.dailyGreeting")
-        }
-    }
-}
-
 private struct TodaySpotifyPlaylistCard: View {
     private let playlistURL = URL(string: "https://open.spotify.com/embed/playlist/37i9dQZF1DX6VDO8a6cQME")!
 
@@ -570,7 +509,6 @@ private struct TodayView: View {
             ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 header
-                DailyGreetingCard()
                 TodayWeatherCard()
                 TodaySpotifyPlaylistCard()
                 HStack(spacing: 12) {
