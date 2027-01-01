@@ -151,13 +151,13 @@ if [[ -z "$DEVICE_BUNDLE_ID" || ! -x "$DEVICE_APP/$DEVICE_EXECUTABLE" ]]; then
 fi
 write_and_verify_backend_configuration "$DEVICE_APP/Info.plist"
 IPA_STAGE="$ROOT/build/NativeIPAPayload"
-IPA="$ROOT/artifacts/My-Life-OS-Native-iPad.ipa"
+IPA="$ROOT/artifacts/MyLifeOS_1.2.ipa"
 rm -rf "$IPA_STAGE" "$IPA"
 mkdir -p "$IPA_STAGE/Payload"
 ditto "$DEVICE_APP" "$IPA_STAGE/Payload/$(basename "$DEVICE_APP")"
 ditto -c -k --sequesterRsrc "$IPA_STAGE" "$IPA"
 unzip -tq "$IPA"
-(cd "$ROOT/artifacts" && shasum -a 256 "My-Life-OS-Native-iPad.ipa" > "My-Life-OS-Native-iPad.ipa.sha256")
+(cd "$ROOT/artifacts" && shasum -a 256 "MyLifeOS_1.2.ipa" > "MyLifeOS_1.2.ipa.sha256")
 echo "DEVICE IPA SUCCESS: $IPA"
 shasum -a 256 "$IPA"
 echo "Bundle ID: $DEVICE_BUNDLE_ID"

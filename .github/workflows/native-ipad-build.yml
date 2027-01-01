@@ -67,7 +67,7 @@ jobs:
         with:
           name: my-life-os-native-ipad-device-ipa
           path: |
-            artifacts/My-Life-OS-Native-iPad.ipa
-            artifacts/My-Life-OS-Native-iPad.ipa.sha256
+            artifacts/MyLifeOS_1.2.ipa
+            artifacts/MyLifeOS_1.2.ipa.sha256
           if-no-files-found: error
           retention-days: 7
