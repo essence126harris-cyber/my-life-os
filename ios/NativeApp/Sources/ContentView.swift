@@ -1787,36 +1787,98 @@ private struct NativeMoneyView: View {
                 return
             }
             sourceText = try String(contentsOf: url, encoding: .utf8)
-            let rows = sourceText.split(whereSeparator: \.isNewline).map(String.init)
-            guard let header = rows.first?.lowercased(), header.contains("date"), header.contains("amount"),
-                  header.contains("description") || header.contains("memo") else {
+            let csvRows = parseCSVRecords(sourceText)
+            guard let headerRow = csvRows.first else {
+                importMessage = "The CSV file is empty."
+                return
+            }
+            let headers = headerRow.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            guard let di = headers.firstIndex(where: { ["date", "transaction date"].contains($0) }),
+                  let ti = headers.firstIndex(where: { $0.contains("description") || $0 == "memo" }),
+                  let ai = headers.firstIndex(where: { ["amount", "transaction amount"].contains($0) }) else {
                 importMessage = "CSV must include Date, Description (or Memo), and Amount columns."
                 return
             }
-            let trimCharacters = CharacterSet(charactersIn: " \u{22}")
-            let headers = rows[0].split(separator: ",").map { $0.trimmingCharacters(in: trimCharacters).lowercased() }
-            guard let di = headers.firstIndex(where: { $0 == "date" || $0 == "transaction date" }),
-                  let ti = headers.firstIndex(where: { $0.contains("description") || $0 == "memo" }),
-                  let ai = headers.firstIndex(where: { $0 == "amount" || $0 == "transaction amount" }) else {
-                importMessage = "Could not identify the required CSV columns."
-                return
-            }
             let idIndex = headers.firstIndex(where: { $0.contains("transaction id") || $0 == "id" })
+            let typeIndex = headers.firstIndex(where: { $0 == "type" || $0 == "transaction type" })
+            let accountIndex = headers.firstIndex(where: { $0 == "account" || $0 == "account name" })
             var parsed: [NativeMoneyTransaction] = []
-            for row in rows.dropFirst() {
-                let fields = row.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: trimCharacters) }
+            var invalidDateCount = 0
+            for fields in csvRows.dropFirst() {
                 guard fields.count > max(di, ti, ai),
                       let amount = parseStatementAmount(fields[ai]), amount != 0 else { continue }
-                let date = parseStatementDate(fields[di]) ?? .now
-                let description = fields[ti]
+                guard let date = parseStatementDate(fields[di]) else {
+                    invalidDateCount += 1
+                    continue
+                }
+                let description = fields[ti].trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !description.isEmpty else { continue }
+                let transactionType = typeIndex.flatMap { fields.indices.contains($0) ? fields[$0] : nil } ?? ""
+                let accountName = accountIndex.flatMap { fields.indices.contains($0) ? fields[$0] : nil } ?? ""
                 let category = suggestedCategory(for: description, amount: amount)
                 let transactionID = idIndex.flatMap { fields.indices.contains($0) ? fields[$0] : nil }
-                parsed.append(NativeMoneyTransaction(date: date, title: description, category: category, amount: abs(amount), notes: "Imported from bank statement", transactionID: transactionID))
+                let sourceNote = [transactionType, accountName].filter { !$0.isEmpty }.joined(separator: " · ")
+                parsed.append(NativeMoneyTransaction(date: date, title: description, category: category, amount: abs(amount), notes: sourceNote.isEmpty ? "Imported from bank statement" : "Imported from bank statement · " + sourceNote, transactionID: transactionID))
+            }
+            if parsed.isEmpty {
+                importMessage = "No readable transactions were found. Check that the CSV contains valid dates, descriptions, and amounts."
+                return
+            }
+            if invalidDateCount > 0 {
+                importMessage = "Skipped \(invalidDateCount) row(s) with unrecognized dates. The remaining transactions are ready to review."
             }
             let unique = removeDuplicateImportRows(parsed)
             guard !unique.isEmpty else { importMessage = "No new transactions were found in that CSV. It may be empty or already imported."; return }
             pendingImportedTransactions = unique
         } catch { importMessage = "Could not read this file. Please check the format and try again." }
+    }
+
+    /// Parses RFC 4180-style CSV, preserving commas and newlines inside quoted fields.
+    private func parseCSVRecords(_ text: String) -> [[String]] {
+        let characters = Array(text)
+        var records: [[String]] = []
+        var record: [String] = []
+        var field = ""
+        var insideQuotes = false
+        var index = 0
+        while index < characters.count {
+            let character = characters[index]
+            if insideQuotes {
+                if character == "\"" {
+                    if index + 1 < characters.count && characters[index + 1] == "\"" {
+                        field.append("\"")
+                        index += 1
+                    } else {
+                        insideQuotes = false
+                    }
+                } else {
+                    field.append(character)
+                }
+            } else {
+                switch character {
+                case "\"":
+                    insideQuotes = true
+                case ",":
+                    record.append(field.trimmingCharacters(in: .whitespacesAndNewlines))
+                    field = ""
+                case "\n":
+                    record.append(field.trimmingCharacters(in: .whitespacesAndNewlines))
+                    field = ""
+                    if !(record.count == 1 && record[0].isEmpty) { records.append(record) }
+                    record = []
+                case "\r":
+                    break
+                default:
+                    field.append(character)
+                }
+            }
+            index += 1
+        }
+        if !field.isEmpty || !record.isEmpty {
+            record.append(field.trimmingCharacters(in: .whitespacesAndNewlines))
+            records.append(record)
+        }
+        return records
     }
 
     private func parseBankStatementPDF(_ text: String) -> [NativeMoneyTransaction] {
