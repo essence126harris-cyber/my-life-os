@@ -2094,38 +2094,48 @@ private struct NativeMoneyView: View {
             if filteredTransactions.isEmpty {
                 emptyMoneyCard("No matching transactions.", detail: "Try another search or category, or add a transaction.")
             } else {
-                ForEach(filteredTransactions) { transaction in
-                    HStack(spacing: 12) {
-                        Image(systemName: "creditcard").foregroundStyle(LifePalette.rose).frame(width: 28)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(transaction.title).font(.subheadline.weight(.semibold)).foregroundStyle(LifePalette.cream)
-                            Text("\(transaction.category) · \(transaction.date.formatted(date: .abbreviated, time: .omitted))")
-                                .font(.caption).foregroundStyle(LifePalette.muted)
-                        }
-                        Spacer()
-                        Text(transaction.amount, format: .currency(code: Locale.current.currency?.identifier ?? "USD"))
-                            .font(.subheadline.monospacedDigit()).foregroundStyle(LifePalette.cream)
-                        Menu {
-                            Menu("Change category") {
-                                ForEach(transactionCategoryOptions, id: \.self) { category in
-                                    Button {
-                                        updateTransactionCategory(transaction, to: category)
-                                    } label: {
-                                        if transaction.category == category {
-                                            Label(category, systemImage: "checkmark")
-                                        } else {
-                                            Text(category)
+                ScrollView(.vertical) {
+                    LazyVStack(spacing: 8) {
+                        ForEach(filteredTransactions) { transaction in
+                            HStack(spacing: 12) {
+                                Image(systemName: "creditcard").foregroundStyle(LifePalette.rose).frame(width: 28)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(transaction.title).font(.subheadline.weight(.semibold)).foregroundStyle(LifePalette.cream)
+                                    Text("\(transaction.category) · \(transaction.date.formatted(date: .abbreviated, time: .omitted))")
+                                        .font(.caption).foregroundStyle(LifePalette.muted)
+                                }
+                                Spacer()
+                                Text(transaction.amount, format: .currency(code: Locale.current.currency?.identifier ?? "USD"))
+                                    .font(.subheadline.monospacedDigit()).foregroundStyle(LifePalette.cream)
+                                Menu {
+                                    Menu("Change category") {
+                                        ForEach(transactionCategoryOptions, id: \.self) { category in
+                                            Button {
+                                                updateTransactionCategory(transaction, to: category)
+                                            } label: {
+                                                if transaction.category == category {
+                                                    Label(category, systemImage: "checkmark")
+                                                } else {
+                                                    Text(category)
+                                                }
+                                            }
                                         }
                                     }
-                                }
+                                    Button("Delete transaction", role: .destructive) {
+                                        transactions.removeAll { $0.id == transaction.id }
+                                        persistTransactions()
+                                    }
+                                } label: { Image(systemName: "ellipsis").foregroundStyle(LifePalette.muted) }
                             }
-                            Button("Delete transaction", role: .destructive) {
-                                transactions.removeAll { $0.id == transaction.id }
-                                persistTransactions()
-                            }
-                        } label: { Image(systemName: "ellipsis").foregroundStyle(LifePalette.muted) }
-                    }.padding(12).background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 12))
+                            .padding(12)
+                            .background(LifePalette.panelRaised, in: RoundedRectangle(cornerRadius: 12))
+                        }
+                    }
+                    .padding(.vertical, 2)
                 }
+                .frame(height: min(440, max(180, CGFloat(filteredTransactions.count) * 76)))
+                .scrollIndicators(.visible)
+                .accessibilityIdentifier("money.transaction.scroll")
             }
         }.padding(18).background(LifePalette.panel, in: RoundedRectangle(cornerRadius: 18))
     }
