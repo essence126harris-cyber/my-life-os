@@ -1792,7 +1792,7 @@ private struct NativeMoneyView: View {
                 importMessage = "The CSV file is empty."
                 return
             }
-            let headers = headerRow.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            let headers = headerRow.map { $0.replacingOccurrences(of: "\u{FEFF}", with: "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
             guard let di = headers.firstIndex(where: { ["date", "transaction date"].contains($0) }),
                   let ti = headers.firstIndex(where: { $0.contains("description") || $0 == "memo" }),
                   let ai = headers.firstIndex(where: { ["amount", "transaction amount"].contains($0) }) else {
